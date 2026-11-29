@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- **Access activity:** `oauthApps.submit` and `oauthApps.withdraw` count as writes, in step with the core's usage
+  counters (open-pryv.io release after 2.0.0-rc.92).
+
 ## 0.39.0 - 2026-11-28
 
 Connected apps show the current validation of an OAuth app beside the level at consent (open-pryv.io 2.0.0-rc.92
