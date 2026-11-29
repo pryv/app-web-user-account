@@ -28,6 +28,8 @@ const FIXTURE: Array<[string, string]> = [
   ["account.requestPasswordReset", "write"],
   ["account.transferClaim", "write"],
   ["webhooks.rotateSecret", "write"],
+  ["oauthApps.submit", "write"],
+  ["oauthApps.withdraw", "write"],
   ["auth.login", "session"],
   ["auth.logout", "session"],
   ["mfa.verify", "session"],
@@ -46,6 +48,12 @@ describe("[MCLS] classifyMethod", () => {
     expect(classifyMethod("system.extIdRelease")).toBe("write");
     expect(classifyMethod("account.externalIds.adminRelease")).toBe("write");
     expect(classifyMethod("account.autoDeletion.erase")).toBe("write");
+  });
+
+  it("[MCL6] submit and withdraw are writes (the developer API's acts on an application)", () => {
+    expect(classifyMethod("oauthApps.submit")).toBe("write");
+    expect(classifyMethod("oauthApps.withdraw")).toBe("write");
+    expect(classifyMethod("oauthApps.list")).toBe("read");
   });
 
   it("[MCL3] OAuth audit ids are session; an unknown verb is other", () => {
