@@ -1691,6 +1691,8 @@ function AuthFlow({
       <Card>
         <h1 className="mb-2 text-2xl">{t("consent.title")}</h1>
         <p className="mb-2 text-sm">{tNodes("consent.managedUnavailable", { app: <strong>{appName}</strong> })}</p>
+        {/* Can be the first screen of this page load: a declared name carries its note. */}
+        {declared && <RequesterNote appId={requester.appId as string} className="mb-2" />}
         <Alert tone="info">{t(causeKey[managedUnavailable])}</Alert>
         <Button
           variant="ghost"
@@ -1730,6 +1732,9 @@ function AuthFlow({
         <h1 className="mb-2 text-2xl">
           {tNodes("consent.grantHeading", { app: <strong>{appName}</strong> })}
         </h1>
+        {/* Can be the first screen of this page load (auto-continue after a
+            registration or the sign-in gate): a declared name carries its note. */}
+        {declared && <RequesterNote appId={requester.appId as string} className="mb-2" />}
         {managedOnly && (
           <p className="mb-3 text-sm" data-testid="grant-managed-only">
             {tNodes("consent.grantManagedOnly", { app: <strong>{appName}</strong> })}

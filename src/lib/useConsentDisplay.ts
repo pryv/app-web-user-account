@@ -80,7 +80,7 @@ export interface RequesterIdentity {
   description: string | null;
   /** The request's raw `requestingAppId`, or null. */
   appId: string | null;
-  /** The request's declared purpose, for the UI language, or null. */
+  /** The request's declared purpose, for the UI language (`declared` and `id` only), or null. */
   purpose: string | null;
 }
 
@@ -106,10 +106,11 @@ export function useRequesterIdentity(
   const [catalog, setCatalog] = useState<AppCatalog | null>(null);
 
   useEffect(() => {
-    if (serviceInfoUrl == null) {
-      setCatalog(null);
-      return;
-    }
+    // Pending again on every platform change: a catalog read for another
+    // platform must neither release the declared identity nor be the one the
+    // collision check runs on.
+    setCatalog(null);
+    if (serviceInfoUrl == null) return;
     let cancelled = false;
     void getAppCatalog(serviceInfoUrl).then((c) => {
       if (!cancelled) setCatalog(c);
@@ -131,7 +132,10 @@ export function useRequesterIdentity(
     const purpose = declared?.purpose ?? null;
     const curated = resolveRequestingApp(catalog, appId, language);
     if (curated != null) {
-      return { source: "catalog", ...curated, appId, purpose };
+      // No declared purpose under a curated name: anyone can send a
+      // catalogued id, and the sender's words would read as the curated
+      // app's, with no note. The catalog's description is the vouched text.
+      return { source: "catalog", ...curated, appId, purpose: null };
     }
     // The declared name never stands alone: it needs the id the note shows.
     if (declared != null && appId != null && !collidesWithCatalog(declared.allNames, catalog, appId)) {

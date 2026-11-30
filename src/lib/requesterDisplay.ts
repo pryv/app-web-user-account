@@ -44,12 +44,25 @@ export interface RequesterDisplay {
 const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
 
 /**
- * Control characters (newlines included), zero-width characters and bidi
- * marks, embeddings, overrides and isolates: refused in a declared text,
- * like the core does.
+ * Characters that render as nothing (or as a blank) and characters that are
+ * not text: refused in a declared text, so a name cannot hide an invisible
+ * difference from another app's name, nor be blank. By Unicode category:
+ * controls (newlines included, `Cc`), format characters (`Cf`: soft hyphen,
+ * zero-width characters, bidi marks, embeddings, overrides and isolates,
+ * invisible operators, tag characters), private use (`Co`), lone surrogates
+ * (`Cs`), unassigned code points (`Cn`), line and paragraph separators
+ * (`Zl`, `Zp`). Plus the invisible fillers and blanks that are letters,
+ * marks or symbols by category: combining grapheme joiner, Hangul fillers,
+ * Khmer inherent vowels, Mongolian variation selectors, braille blank.
+ *
+ * Written with escapes only: a literal invisible character in the source can
+ * be dropped by an editor without anyone seeing it.
  */
-// eslint-disable-next-line no-control-regex
-const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠⁦-⁩﻿]/;
+const INVISIBLE_CLASS =
+  "\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Cn}\\p{Zl}\\p{Zp}" +
+  "\\u{034F}\\u{115F}\\u{1160}\\u{17B4}\\u{17B5}\\u{180B}-\\u{180F}\\u{2800}\\u{3164}\\u{FFA0}";
+const FORBIDDEN = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+const INVISIBLE_ALL = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
 
 function textOk(v: unknown, max: number): v is string {
   if (typeof v !== "string") return false;
@@ -111,24 +124,34 @@ export function parseRequesterDisplay(raw: unknown, language: string): Requester
 }
 
 /**
- * A name as compared for collisions: compatibility forms folded (full-width
- * letters, ligatures), accents removed, case folded, spaces collapsed.
+ * A name as compared for collisions: invisible characters removed (even
+ * though the reader refuses them), compatibility forms folded (full-width
+ * letters, ligatures), accents removed, case folded, then letters and digits
+ * only (spacing, punctuation and symbols dropped).
+ *
+ * Not caught: look-alike letters of another script (Cyrillic U+0430 for a
+ * Latin "a"); the "not verified" note shown with every declared name is the
+ * control there.
  */
 export function foldName(name: string): string {
   return name
+    .replace(INVISIBLE_ALL, "")
+    // Symbols and punctuation go before the compatibility fold, which would
+    // otherwise spell some of them out as letters (the trademark sign as "TM").
+    .replace(/[\p{S}\p{P}\p{Z}]/gu, "")
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .normalize("NFKC")
     .toUpperCase()
     .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 /**
  * Whether any of the declared `names` reads as the catalog name of another
  * app than `appId`: such a name is not shown, so a request cannot borrow a
- * curated brand by declaring it.
+ * curated brand by declaring it. A catalog name with no letter or digit
+ * matches nothing.
  */
 export function collidesWithCatalog(
   names: readonly string[],
@@ -138,7 +161,8 @@ export function collidesWithCatalog(
   const declared = new Set(names.map(foldName));
   for (const entry of catalog.values()) {
     if (entry.id === appId) continue;
-    if (declared.has(foldName(entry.name))) return true;
+    const folded = foldName(entry.name);
+    if (folded !== "" && declared.has(folded)) return true;
   }
   return false;
 }

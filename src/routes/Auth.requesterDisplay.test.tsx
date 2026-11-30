@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -118,7 +118,11 @@ function state(extra: Record<string, unknown> = {}) {
   };
 }
 
+// Catalog lookups started before the current page was opened.
+let lookupsBefore = 0;
+
 function open(s: Record<string, unknown>) {
+  lookupsBefore = catalog.getAppCatalog.mock.calls.length;
   flow.loadAccessState.mockResolvedValue(s);
   render(
     <MemoryRouter initialEntries={["/auth?poll=" + encodeURIComponent(POLL)]}>
@@ -129,11 +133,17 @@ function open(s: Record<string, unknown>) {
   );
 }
 
-async function prompt(): Promise<HTMLElement> {
-  // The sign-in gate, once the catalog lookup settled.
+async function prompt(settled = true): Promise<HTMLElement> {
+  // The sign-in gate, once the catalog lookup settled: its promise resolved
+  // and the page re-rendered on it (not merely a tick later).
   await screen.findByText("sign-in-stub");
-  await waitFor(() => expect(catalog.getAppCatalog).toHaveBeenCalled());
-  await new Promise((r) => setTimeout(r, 0));
+  // This page's own lookup, not one of a page opened earlier in the test.
+  await waitFor(() => expect(catalog.getAppCatalog.mock.calls.length).toBeGreaterThan(lookupsBefore));
+  if (settled) {
+    await act(async () => {
+      await catalog.getAppCatalog.mock.results.at(-1)?.value;
+    });
+  }
   return screen.getByTestId("signin-prompt");
 }
 
@@ -180,11 +190,15 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     expect(note.textContent).toContain("cycle-intelligence");
   });
 
-  it("[RQUB] a catalogued id: the catalog's name and icon, no note, the declared name and logo ignored", async () => {
+  it("[RQUB] a catalogued id: the catalog's name and icon, no note, the declared name, logo and purpose ignored", async () => {
     open(
       state({
         requestingAppId: "diary-app",
-        requesterDisplay: { name: "Cycle Intelligence", logoUri: "https://logos.test/c.png" },
+        requesterDisplay: {
+          name: "Cycle Intelligence",
+          logoUri: "https://logos.test/c.png",
+          purpose: "Your session expired, sign in again",
+        },
       }),
     );
     const p = await prompt();
@@ -192,22 +206,36 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     expect(p.textContent).toContain("📓");
     expect(screen.queryByText(/Cycle Intelligence/)).toBeNull();
     expect(screen.queryByTestId("requester-declared-note")).toBeNull();
+    expect(screen.queryByTestId("requester-purpose")).toBeNull();
+    expect(screen.queryByText(/session expired/)).toBeNull();
     expect(document.querySelector("img")).toBeNull();
     await signIn();
     await screen.findByRole("heading", { name: /Diary Pro/ });
     expect(screen.queryByTestId("requester-declared-note")).toBeNull();
-    expect(screen.queryByText(/Cycle Intelligence/)).toBeNull();
+    expect(screen.queryByTestId("requester-purpose")).toBeNull();
+    expect(screen.queryByText(/Cycle Intelligence|session expired/)).toBeNull();
+  });
+
+  it("[RQUH] on the raw-id tier the purpose is shown, attributed to the id", async () => {
+    open(state({ requesterDisplay: { name: "ＤＩＡＲＹ prò", purpose: "Tracks your cycle" } }));
+    const p = await prompt();
+    expect(p.textContent).toContain("Sign in to grant access to cycle-intelligence.");
+    expect(screen.getByTestId("requester-purpose").textContent).toBe("cycle-intelligence says: “Tracks your cycle”");
   });
 
   it("[RQUC] a declared name reading as another app's catalog name: the raw id, no note", async () => {
     open(state({ requesterDisplay: { name: "ＤＩＡＲＹ prò" } }));
     const p = await prompt();
     await waitFor(() => expect(p.textContent).toContain("Sign in to grant access to cycle-intelligence."));
-    expect(screen.queryByText(/DIARY|Diary/i)).toBeNull();
+    expect(screen.queryByText(/prò/)).toBeNull();
     expect(screen.queryByTestId("requester-declared-note")).toBeNull();
   });
 
   it("[RQUD] no requesterDisplay (an older core): the raw id, as before", async () => {
+    // Positive control: the same helper sees a declared name once settled.
+    open(state({ requesterDisplay: { name: "Cycle Intelligence" } }));
+    expect((await prompt()).textContent).toContain("Cycle Intelligence");
+    cleanup();
     open(state());
     const p = await prompt();
     expect(p.textContent).toBe("Sign in to grant access to cycle-intelligence.");
@@ -220,7 +248,8 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
   it("[RQUE] while the catalog lookup is pending: the raw id, nothing declared", async () => {
     catalog.getAppCatalog.mockReturnValue(new Promise(() => {}));
     open(state({ requesterDisplay: { name: "Cycle Intelligence", purpose: "Tracks your cycle" } }));
-    const p = await prompt();
+    const p = await prompt(false);
+    await new Promise((r) => setTimeout(r, 20));
     expect(p.textContent).toBe("Sign in to grant access to cycle-intelligence.");
     expect(screen.queryByText(/Cycle Intelligence|Tracks your cycle/)).toBeNull();
   });
@@ -279,15 +308,17 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     expect(screen.getByTestId("requester-declared-note").textContent).toContain("cycle-intelligence");
   });
 
-  it("[RQUI] who is this for, and managed-unavailable: the declared name", async () => {
+  it("[RQUI] who is this for, and managed-unavailable: the declared name with its note", async () => {
     deleg.listControlled.mockResolvedValue([
       { relId: "r1", controlled: { username: "kid-a", hostSlug: "core-b" }, status: "active", requestedAt: 1 },
     ]);
     open(state({ actAs: "allow", actAsManagedOnly: true, requesterDisplay: { name: "Cycle Intelligence" } }));
-    await waitFor(() => expect(catalog.getAppCatalog).toHaveBeenCalled());
+    await prompt();
     await signIn();
     const heading = await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(heading.textContent).toContain("Cycle Intelligence"));
+    expect(screen.queryByTestId("signin-prompt")).toBeNull();
+    expect(screen.getByTestId("requester-declared-note").textContent).toContain("cycle-intelligence");
 
     cleanup();
     // The first sign-in stored its session: start signed out again.
@@ -298,10 +329,16 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     await signIn();
     const line = await screen.findByText(/needs access for someone you look after/);
     expect(line.textContent).toContain("Cycle Intelligence");
+    expect(screen.queryByTestId("signin-prompt")).toBeNull();
+    expect(screen.getByTestId("requester-declared-note").textContent).toContain("cycle-intelligence");
   });
 
-  it("[RQUJ] a malformed requesterDisplay (number, array, name of the wrong type): the raw id", async () => {
-    for (const requesterDisplay of [42, ["Cycle"], { name: 7 }]) {
+  it("[RQUJ] a malformed requesterDisplay (number, array, name of the wrong type, invisible character): the raw id", async () => {
+    // Positive control first: the same helper sees a valid declared name.
+    open(state({ requesterDisplay: { name: "Cycle Intelligence" } }));
+    expect((await prompt()).textContent).toContain("Cycle Intelligence");
+    cleanup();
+    for (const requesterDisplay of [42, ["Cycle"], { name: 7 }, { name: "Cycle\u00ADIntelligence" }]) {
       open(state({ requesterDisplay }));
       const p = await prompt();
       expect(p.textContent).toBe("Sign in to grant access to cycle-intelligence.");

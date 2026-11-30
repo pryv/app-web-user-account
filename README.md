@@ -142,15 +142,25 @@ page therefore names the app in this order of trust:
    small print: "Name and logo provided by the app, not verified. Identifier:
    `<requestingAppId>`" (`consent.declaredNote`). It is never shown alone, never
    while the catalog lookup is still running (at most its 4 s timeout), and
-   never when it reads as the catalog name of another app (compared with case,
-   width, accents and spacing folded): the raw id is shown instead.
+   never when it reads as the catalog name of another app: the raw id is shown
+   instead. A name holding invisible or format characters is not shown either.
 3. **The raw `requestingAppId`**, as on an older core.
+
+The comparison with catalog names ignores case, width, accents, spacing,
+punctuation and symbols ("Diary-Pro", "DIARY PRO." and "Diary Pro" are the
+same name). It does not catch look-alike letters of another script (a Cyrillic
+"a" in a Latin name): there, the "not verified" note and the raw id are the
+control. When the catalog cannot be read (unreachable, timed out), the
+comparison cannot run and every declared name is shown, always as not
+verified.
 
 A declared **purpose** (one line, at most 140 characters) is shown as plain
 text, never as a link, in a fixed frame naming who says it: "{{app}} says:
 “...”" (`consent.declaredPurpose`), under the sign-in prompt and on the
-consent panel. Headings, buttons, the permission list and every other sentence
-stay the platform's.
+consent panel. It is not shown for a catalogued app: anyone can send a
+catalogued id, and the sender's words must not read as the curated app's (the
+catalog's description is shown instead). Headings, buttons, the permission
+list and every other sentence stay the platform's.
 
 A declared **logo** is shown only when the core serves it: the core keeps a
 logo only on a host listed in its `access:logoHosts` (empty by default, so no
@@ -722,8 +732,11 @@ is the exception: it is never read from the URL.
 }
 ```
 
-`partnerApps` (optional, same entry shape) names requesting apps too; an id
-listed in both keeps its `apps` entry. `icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
+`partnerApps` (optional, same entry shape) names requesting apps too, on every
+consent page (`/auth`, `/oauth2-authorize`, the CMC pages); the first entry of
+an id wins, so an id listed in both keeps its `apps` entry.
+
+`icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
 or WebP data URL; no SVG); an invalid icon is ignored and the entry kept. A
 newer `schemaVersion` is ignored. The file is fetched once, with no
 credentials, within 4 seconds; when unset or unreachable, screens show the raw

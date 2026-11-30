@@ -127,7 +127,7 @@ describe("[RQUY] useRequesterIdentity", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("[RQUB] the catalog wins: curated name and icon, the declared ones ignored, the purpose kept", async () => {
+  it("[RQUB] the catalog wins: curated name and icon, the declared name, logo and purpose ignored", async () => {
     _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
     const { result } = renderHook(() =>
@@ -139,9 +139,25 @@ describe("[RQUY] useRequesterIdentity", () => {
         name: "Diary Pro",
         icon: { type: "emoji", value: "📓" },
         appId: "diary-app",
-        purpose: "Tracks your cycle",
+        purpose: null,
       }),
     );
+  });
+
+  it("[RQUE] a platform change makes the lookup pending again", async () => {
+    _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
+    const { result, rerender } = renderHook(({ svc }) => useRequesterIdentity(DECLARED, svc), {
+      initialProps: { svc: SVC },
+    });
+    await waitFor(() => expect(result.current.source).toBe("declared"));
+    // The next platform's catalog never answers: back to the raw id.
+    _setDeployedSettingsForTest({ appCatalogUrl: "https://assets.test/other/list.json" });
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    rerender({ svc: "https://other.test/service/info" });
+    await waitFor(() => expect(result.current.source).toBe("id"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current).toMatchObject({ source: "id", name: "cycle-intelligence", purpose: null });
   });
 
   it("[RQUC] a declared name that reads as another app's catalog name: the raw id", async () => {

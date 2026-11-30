@@ -22,8 +22,9 @@
  *   { schemaVersion: 1, apps: [{ id, name, description?: { en, <tag>? … },
  *     icon?: { type: "emoji" | "base64" | "url", value }, provider? }],
  *     partnerApps?: [ same entry shape ] }
- * `apps` and `partnerApps` both name requesting apps; an id listed in both
- * keeps its `apps` entry.
+ * `apps` and `partnerApps` both name requesting apps, on every consent page;
+ * the first entry of an id wins, so an id listed in both keeps its `apps`
+ * entry.
  */
 
 import { getAppCatalogUrl } from "./deployedSettings";
@@ -124,14 +125,12 @@ export function parseCatalog(list: unknown): AppCatalog {
   const { partnerApps } = list as { partnerApps?: unknown };
 
   const out = new Map<string, CatalogApp>();
-  for (const raw of apps) {
-    const app = asCatalogApp(raw);
-    if (app) out.set(app.id, app);
-  }
-  // Partner apps name a requesting app too; an id listed in both keeps its
-  // `apps` entry. A malformed `partnerApps` is ignored on its own.
-  if (Array.isArray(partnerApps)) {
-    for (const raw of partnerApps) {
+  // `apps` first, then `partnerApps` (they name a requesting app too); the
+  // first entry of an id wins, so an id listed in both keeps its `apps`
+  // entry. A malformed `partnerApps` is ignored on its own.
+  const lists = Array.isArray(partnerApps) ? [apps, partnerApps] : [apps];
+  for (const entries of lists) {
+    for (const raw of entries) {
       const app = asCatalogApp(raw);
       if (app && !out.has(app.id)) out.set(app.id, app);
     }

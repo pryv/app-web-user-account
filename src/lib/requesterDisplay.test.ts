@@ -75,13 +75,36 @@ describe("[RQUP] parseRequesterDisplay", () => {
       { name: "   " },
       { name: "x".repeat(65) },
       { name: "line\nbreak" },
-      { name: "evil‮ppa" },
-      { name: "zero​width" },
+      { name: "evil\u202Eppa" },
+      { name: "zero\u200Bwidth" },
       { name: {} },
     ]) {
       expect(parseRequesterDisplay(raw, "en")).toBeNull();
     }
     expect(parseRequesterDisplay({ name: "x".repeat(64) }, "en")?.name).toHaveLength(64);
+  });
+
+  it("[RQUJ] invisible, format and blank characters are refused (escapes only, nothing literal here)", () => {
+    for (const name of [
+      "Dia\u00ADry Pro", // soft hyphen
+      "Diary\u061C Pro", // Arabic letter mark
+      "Diary\u2062 Pro", // invisible times
+      "Diary\u180E Pro", // Mongolian vowel separator
+      "Diary Pro\u{E0041}", // tag character
+      "Diary\u3164Pro", // Hangul filler
+      "\u3164", // a blank name
+      "\u2800", // braille blank
+      "Diary\u2028Pro", // line separator
+      "Diary\u2029Pro", // paragraph separator
+      "Diary\u034FPro", // combining grapheme joiner
+      "Diary\uE000Pro", // private use
+      "Diary\uFEFF Pro", // zero-width no-break space
+      "Diary\u200B Pro", // zero-width space
+      "Diary\u0085 Pro", // C1 control
+    ]) {
+      expect(parseRequesterDisplay({ name }, "en"), JSON.stringify(name)).toBeNull();
+    }
+    expect(parseRequesterDisplay({ name: "Cycle", purpose: "Tracks\u00AD your cycle" }, "en")?.purpose).toBeNull();
   });
 });
 
@@ -97,7 +120,31 @@ describe("[RQUC] collidesWithCatalog", () => {
     expect(collidesWithCatalog(["Diary Pro"], CATALOG, "diary-app")).toBe(false);
   });
 
-  it("[RQUC] foldName folds width, case, accents and spaces", () => {
-    expect(foldName("  Ｃａｆé   Nord ")).toBe("cafe nord");
+  it("[RQUC] punctuation, spacing and invisible variants collide too", () => {
+    for (const name of [
+      "Diary-Pro",
+      "DiaryPro",
+      "Diary Pro.",
+      "Diary Pro™",
+      "Dia\u00ADry Pro",
+      "Diary\u061C Pro",
+      "Diary\u2062 Pro",
+      "Diary\u180E Pro",
+      "Diary Pro\u{E0041}",
+      "Diary\u3164Pro",
+      "Diary\u2028Pro",
+    ]) {
+      expect(collidesWithCatalog([name], CATALOG, "other-app"), JSON.stringify(name)).toBe(true);
+    }
+  });
+
+  it("[RQUC] a catalog name with no letter or digit matches nothing", () => {
+    const odd = parseCatalog({ schemaVersion: 1, apps: [{ id: "odd", name: "!!!" }] });
+    expect(collidesWithCatalog(["???"], odd, "other-app")).toBe(false);
+    expect(collidesWithCatalog(["Cycle"], odd, "other-app")).toBe(false);
+  });
+
+  it("[RQUC] foldName folds width, case, accents, spacing and punctuation", () => {
+    expect(foldName("  Ｃａｆé   Nord! ")).toBe("cafenord");
   });
 });
