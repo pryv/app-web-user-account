@@ -8,6 +8,8 @@ import { ConsentSignIn } from "../components/consent/ConsentSignIn";
 import { ConsentPanel } from "../components/consent/ConsentPanel";
 import { CmcOfferBlock, type CmcOfferView } from "../components/consent/CmcOfferBlock";
 import { tNodes } from "../components/consent/tNodes";
+import { RequesterNote, RequesterPurpose } from "../components/consent/RequesterNote";
+import { AppIcon } from "../components/AppIcon";
 import {
   invitesOf,
   allDecided,
@@ -50,7 +52,7 @@ import { getAllowedPlatforms, platformNotAllowedMessage, PlatformNotAllowedError
 import { resolvePollPlatform } from "../lib/pollPlatform";
 import { consentMessage } from "../lib/consentMessage";
 import { MarkdownLite } from "../lib/markdownLite";
-import { useRequestingApp, useStreamLabels } from "../lib/useConsentDisplay";
+import { useRequesterIdentity, useStreamLabels } from "../lib/useConsentDisplay";
 import { Delegation } from "../lib/pryvClient";
 import { runFlow, delegationErrorMessage, formatSince } from "../lib/delegation";
 import { isSessionRejected } from "../lib/sessionErrors";
@@ -459,10 +461,11 @@ function AuthFlow({
   const allowsChoice = consentForm?.allowUserChoice === true;
 
   const flowSvcInfoUrl = svcInfoUrlForFlow;
-  // The operator's catalog is the only source of a display name for the app:
-  // the request's own id is shown when the catalog does not know it, never a
-  // name the app supplied about itself.
-  const requestingApp = useRequestingApp(accessState?.requestingAppId, flowSvcInfoUrl);
+  // Who the app is: the operator's catalog first; else the name the request
+  // declared, always shown as its claim (with the raw id and a note); else
+  // the raw id (see useRequesterIdentity).
+  const requester = useRequesterIdentity(accessState, flowSvcInfoUrl);
+  const declared = requester.source === "declared" && requester.appId != null;
   const labelFor = useStreamLabels(flowSvcInfoUrl);
 
   // The rows to render. The annotations come from the consent form; the
@@ -1677,7 +1680,7 @@ function AuthFlow({
   // The app needs an account the user manages and none can be used here:
   // say why; the user can only cancel (nothing is granted on their own account).
   if (managedUnavailable != null) {
-    const appName = requestingApp?.name ?? (accessState.requestingAppId || t("consent.theRequestingApp"));
+    const appName = <bdi>{requester.name}</bdi>;
     const causeKey: Record<ManagedUnavailableCause, string> = {
       "delegation-off": "consent.managedUnavailableDelegationOff",
       "info-unreadable": "consent.managedUnavailableInfoUnreadable",
@@ -1688,6 +1691,8 @@ function AuthFlow({
       <Card>
         <h1 className="mb-2 text-2xl">{t("consent.title")}</h1>
         <p className="mb-2 text-sm">{tNodes("consent.managedUnavailable", { app: <strong>{appName}</strong> })}</p>
+        {/* Can be the first screen of this page load: a declared name carries its note. */}
+        {declared && <RequesterNote appId={requester.appId as string} className="mb-2" />}
         <Alert tone="info">{t(causeKey[managedUnavailable])}</Alert>
         <Button
           variant="ghost"
@@ -1704,7 +1709,7 @@ function AuthFlow({
 
   // "Who is this for?": the signed-in account, or an account it controls.
   if (targets != null && owner != null) {
-    const appName = requestingApp?.name ?? (accessState.requestingAppId || t("consent.theRequestingApp"));
+    const appName = <bdi>{requester.name}</bdi>;
     // The account the app named, when not a choice; not said of the signed-in
     // account itself (left out with `managedOnly`, not "an account you can act for").
     const named = unavailableActAs(targets, accessState.actAs);
@@ -1727,6 +1732,9 @@ function AuthFlow({
         <h1 className="mb-2 text-2xl">
           {tNodes("consent.grantHeading", { app: <strong>{appName}</strong> })}
         </h1>
+        {/* Can be the first screen of this page load (auto-continue after a
+            registration or the sign-in gate): a declared name carries its note. */}
+        {declared && <RequesterNote appId={requester.appId as string} className="mb-2" />}
         {managedOnly && (
           <p className="mb-3 text-sm" data-testid="grant-managed-only">
             {tNodes("consent.grantManagedOnly", { app: <strong>{appName}</strong> })}
@@ -1935,35 +1943,44 @@ function AuthFlow({
         )}
         <ConsentPanel
           app={{
-            name: requestingApp?.name ?? accessState.requestingAppId ?? "",
-            icon: requestingApp?.icon,
-            description: requestingApp?.description,
+            name: requester.name,
+            icon: requester.icon,
+            description: requester.description,
           }}
           appNote={
-            // Where the answer sends the browser: the request's own returnURL,
-            // which is followed whatever the operator's return policy says.
-            returnHost != null && (
-              <p data-testid="consent-return-host" className="mb-2 text-xs text-muted break-all">
-                {tNodes("consent.returnsTo", { host: <strong>{returnHost}</strong> })}
-              </p>
-            )
+            <>
+              {/* A declared name: the app's claim, with its raw id. */}
+              {declared && <RequesterNote appId={requester.appId as string} className="mb-2" />}
+              {/* Where the answer sends the browser: the request's own returnURL,
+                  which is followed whatever the operator's return policy says. */}
+              {returnHost != null && (
+                <p data-testid="consent-return-host" className="mb-2 text-xs text-muted break-all">
+                  {tNodes("consent.returnsTo", { host: <strong>{returnHost}</strong> })}
+                </p>
+              )}
+            </>
           }
           consentText={
-            consentMsg != null && (
-              // The app's own explanation comes before the technical breakdown.
-              // Untrusted text: MarkdownLite builds React elements, never innerHTML.
-              // Framed and captioned so the app's words never read as the platform's.
-              // Shown in full at body size: it is read before Continue.
-              <div className="mb-3">
-                <div className="mb-1 text-sm text-muted">{t("consent.appMessageCaption")}</div>
-                <div
-                  data-testid="consent-message"
-                  className="rounded border border-divider p-3 text-base"
-                >
-                  <MarkdownLite text={consentMsg} />
+            <>
+              {requester.purpose != null && (
+                <RequesterPurpose app={requester.name} purpose={requester.purpose} className="mb-2" />
+              )}
+              {consentMsg != null && (
+                // The app's own explanation comes before the technical breakdown.
+                // Untrusted text: MarkdownLite builds React elements, never innerHTML.
+                // Framed and captioned so the app's words never read as the platform's.
+                // Shown in full at body size: it is read before Continue.
+                <div className="mb-3">
+                  <div className="mb-1 text-sm text-muted">{t("consent.appMessageCaption")}</div>
+                  <div
+                    data-testid="consent-message"
+                    className="rounded border border-divider p-3 text-base"
+                  >
+                    <MarkdownLite text={consentMsg} />
+                  </div>
                 </div>
-              </div>
-            )
+              )}
+            </>
           }
           entries={panelEntries}
           flags={panelChoice ? grantedFlags : undefined}
@@ -1990,7 +2007,7 @@ function AuthFlow({
           afterList={emailNotice(
             rowsEmailEndpoint,
             grantFor != null ? username : null,
-            requestingApp?.name ?? accessState.requestingAppId ?? t("consent.theRequestingApp"),
+            requester.name,
           )}
           busy={finishing}
           acceptDisabled={invitesPending || email.adding}
@@ -2110,8 +2127,14 @@ function AuthFlow({
         <p className="mb-6 text-sm text-muted">
           {tNodes(knownUsername ? "consent.signedInAsReview" : "consent.signedInReview", {
             username: <strong>{knownUsername}</strong>,
-            app: <strong>{requestingApp?.name ?? (accessState.requestingAppId || t("consent.theRequestingApp"))}</strong>,
+            app: (
+              <strong>
+                <bdi>{requester.name}</bdi>
+              </strong>
+            ),
           })}
+          {/* A first screen: a declared name carries its note here too. */}
+          {declared && <RequesterNote appId={requester.appId as string} className="mt-1" />}
         </p>
         {otherAccountNotice}
         {error && <Alert>{error}</Alert>}
@@ -2164,11 +2187,25 @@ function AuthFlow({
       externalError={error}
       notice={forcedNotice ?? claimedNotice}
       prompt={
-        <>
-          {tNodes("consent.signinPromptApp", {
-            app: <strong>{requestingApp?.name ?? (accessState.requestingAppId || t("consent.theRequestingApp"))}</strong>,
-          })}
-        </>
+        // Icon, name and small print, in the shape of the OAuth2 sign-in
+        // gate. A declared name always comes with its note and raw id; a
+        // declared purpose sits in its fixed, attributed frame.
+        <span id="authAppPrompt" className="flex items-center gap-2">
+          <AppIcon icon={requester.icon} />
+          <span className="min-w-0">
+            {tNodes("consent.signinPromptApp", {
+              app: (
+                <strong className="break-words">
+                  <bdi>{requester.name}</bdi>
+                </strong>
+              ),
+            })}
+            {declared && <RequesterNote appId={requester.appId as string} className="mt-1" />}
+            {requester.purpose != null && (
+              <RequesterPurpose app={requester.name} purpose={requester.purpose} className="mt-1" />
+            )}
+          </span>
+        </span>
       }
       onSignedIn={async (s) => {
         // The MFA verify path may return a bare token without an endpoint —

@@ -2,7 +2,29 @@
 
 ## Unreleased
 
+### Added
+
+- **An access request can name itself on `/auth`.** When the operator's catalog does not know the request's
+  `requestingAppId`, the name the request declared (`requesterDisplay.name`, plain text or a map by language) is
+  shown on the sign-in prompt, the Welcome back card and the consent panel, always with fixed small print under
+  it: "Name and logo provided by the app, not verified. Identifier: `<id>`" (`consent.declaredNote`); the
+  "Who is this for?" step and the managed-account notice carry the note too. The catalog still wins; a declared
+  name is held back until the catalog lookup settled, is refused when it holds invisible or format characters,
+  and is not shown when it reads as another catalogued app's name (case, width, accents, spacing and punctuation
+  ignored): the raw id is shown then. A declared logo is shown only when the core serves it (hosts listed in its
+  `access:logoHosts`) and over https; a declared purpose (at most 140 characters) is shown as plain text in a fixed
+  frame, "{{app}} says: “...”" (`consent.declaredPurpose`), and not for a catalogued app. The declared identity
+  needs open-pryv.io 2.0.0-rc.94 or later; with an older core the page shows the raw id as before.
+- **The catalog's `partnerApps[]` entries now name a requesting app too**, on `/auth`, `/oauth2-authorize` and
+  the CMC pages (same entry shape as `apps[]`; the first entry of an id wins, so an id in both keeps its `apps[]`
+  entry). A partner app listed there used to show its raw id.
+
 ### Changed
+
+- **The `/auth` sign-in prompt** carries the app's icon (catalog or declared logo), like the OAuth2 one; its text
+  is unchanged. With no `requestingAppId` at all, the consent heading reads "the requesting app" instead of
+  being empty.
+- **App icons** are removed when they fail to load, instead of a broken-image box.
 
 - **Access activity:** `oauthApps.submit` and `oauthApps.withdraw` count as writes, in step with the core's usage
   counters (open-pryv.io release after 2.0.0-rc.92).

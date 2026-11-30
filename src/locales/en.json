@@ -626,6 +626,8 @@
     "welcomeSignedInAs": "You are signed in as <strong>{{username}}</strong>. Continue to review the access requested by <strong>{{appId}}</strong>?",
     "welcomeSignedIn": "You are signed in. Continue to review the access requested by <strong>{{appId}}</strong>?",
     "theRequestingApp": "the requesting app",
+    "declaredNote": "Name and logo provided by the app, not verified. Identifier: {{id}}",
+    "declaredPurpose": "{{app}} says: “{{purpose}}”",
     "checking": "Checking…",
     "continue": "Continue",
     "continueAs": "Continue as {{username}}",

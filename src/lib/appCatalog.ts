@@ -2,13 +2,17 @@
  * The operator-curated app catalog: how a consent screen learns a requesting
  * app's real name instead of showing its raw id.
  *
- * **Why the catalog and not the app itself.** A name the requesting app
+ * **Why the catalog wins over the app itself.** A name the requesting app
  * supplies is self-asserted, so any app could call itself "Official Support"
  * on the one screen where the user decides to trust it. The catalog is
  * published by the operator (settings.json `appCatalogUrl`), so an app cannot
  * write its own entry. That makes this a security control, not a formatting
- * nicety: the lookup is by `id` only, and nothing here ever falls back to a
- * display string that came from the requester.
+ * nicety: the lookup is by `id` only, and nothing here reads a display string
+ * that came from the requester. An access request may still declare a name
+ * about itself (`lib/requesterDisplay.ts`): the consent screen shows it only
+ * when the catalog does not know the id, only as the app's claim (with the
+ * raw id and a "not verified" note), and never when it reads as another
+ * catalogued app's name (see `useRequesterIdentity`).
  *
  * **Never blocks consent.** Every failure path (no URL configured, network
  * error, timeout, oversized or malformed file) resolves to an empty catalog, so
@@ -16,7 +20,11 @@
  *
  * File format (`apps/list.json`, schema v1):
  *   { schemaVersion: 1, apps: [{ id, name, description?: { en, <tag>? … },
- *     icon?: { type: "emoji" | "base64" | "url", value }, provider? }] }
+ *     icon?: { type: "emoji" | "base64" | "url", value }, provider? }],
+ *     partnerApps?: [ same entry shape ] }
+ * `apps` and `partnerApps` both name requesting apps, on every consent page;
+ * the first entry of an id wins, so an id listed in both keeps its `apps`
+ * entry.
  */
 
 import { getAppCatalogUrl } from "./deployedSettings";
@@ -114,11 +122,18 @@ export function parseCatalog(list: unknown): AppCatalog {
   // guessing on a consent screen is exactly the wrong place to be optimistic.
   if (schemaVersion > KNOWN_SCHEMA_VERSION) return EMPTY;
   if (!Array.isArray(apps)) return EMPTY;
+  const { partnerApps } = list as { partnerApps?: unknown };
 
   const out = new Map<string, CatalogApp>();
-  for (const raw of apps) {
-    const app = asCatalogApp(raw);
-    if (app) out.set(app.id, app);
+  // `apps` first, then `partnerApps` (they name a requesting app too); the
+  // first entry of an id wins, so an id listed in both keeps its `apps`
+  // entry. A malformed `partnerApps` is ignored on its own.
+  const lists = Array.isArray(partnerApps) ? [apps, partnerApps] : [apps];
+  for (const entries of lists) {
+    for (const raw of entries) {
+      const app = asCatalogApp(raw);
+      if (app && !out.has(app.id)) out.set(app.id, app);
+    }
   }
   return out;
 }
@@ -191,8 +206,9 @@ export function localizeCatalogText(
  * How a requesting app should be identified on a consent screen.
  *
  * Returns the catalog's curated name / icon / localized description when the
- * id is known, and `null` when it is not: callers then keep showing the raw
- * id, which is honest about the fact that the operator cannot vouch for it.
+ * id is known, and `null` when it is not: callers then show the raw id (or a
+ * name the request declared, marked as such), which is honest about the fact
+ * that the operator cannot vouch for it.
  */
 export function resolveRequestingApp(
   catalog: AppCatalog,
