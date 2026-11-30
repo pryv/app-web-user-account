@@ -2,7 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- **An access request can name itself on `/auth`.** When the operator's catalog does not know the request's
+  `requestingAppId`, the name the request declared (`requesterDisplay.name`, plain text or a map by language) is
+  shown on the sign-in prompt, the Welcome back card and the consent panel, always with fixed small print under
+  it: "Name and logo provided by the app, not verified. Identifier: `<id>`" (`consent.declaredNote`). The catalog
+  still wins; a declared name is held back until the catalog lookup settled, and is not shown when it reads as
+  another catalogued app's name (case, width, accents and spacing folded): the raw id is shown then. A declared
+  logo is shown only when the core serves it (hosts listed in its `access:logoHosts`) and over https; a declared
+  purpose (at most 140 characters) is shown as plain text in a fixed frame, "{{app}} says: “...”"
+  (`consent.declaredPurpose`). The sign-in prompt now carries the app's icon. The declared identity needs an
+  open-pryv.io core after 2.0.0-rc.93; older cores are unchanged (raw id).
+- **The catalog's `partnerApps[]` entries now name a requesting app too** (same entry shape as `apps[]`; an id in
+  both keeps its `apps[]` entry). A partner app listed there used to show its raw id on the consent screens.
+
 ### Changed
+
+- **App icons** are removed when they fail to load, instead of a broken-image box.
 
 - **Access activity:** `oauthApps.submit` and `oauthApps.withdraw` count as writes, in step with the core's usage
   counters (open-pryv.io release after 2.0.0-rc.92).

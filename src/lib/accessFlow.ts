@@ -123,6 +123,12 @@ export interface AccessState {
   externalId?: { namespace: string; label?: string; blindedValue: string; mode?: string };
   /** Posted with ACCEPTED when the user chose not to link the request's external id. */
   externalIdDeclined?: true;
+  /**
+   * What the request declares about itself (name, logo, purpose), on the
+   * NEED_SIGNIN poll of a core that knows it. Untrusted: read only through
+   * `parseRequesterDisplay` (lib/requesterDisplay), never posted back.
+   */
+  requesterDisplay?: unknown;
 }
 
 /** A failed poll-URL read; `status` is the HTTP status. */

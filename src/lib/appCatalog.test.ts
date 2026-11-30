@@ -62,6 +62,33 @@ describe("[APCP] parseCatalog", () => {
   });
 });
 
+describe("[RQUK] parseCatalog reads partnerApps too", () => {
+  it("[RQUK] a partner app names a requesting app; an id in both keeps its apps entry", () => {
+    const catalog = parseCatalog({
+      schemaVersion: 1,
+      apps: [{ id: "diary-app", name: "Diary Pro" }],
+      partnerApps: [
+        { id: "cycle-intelligence", name: "Cycle Intelligence", icon: { type: "emoji", value: "🌙" } },
+        { id: "diary-app", name: "Not The Diary" },
+        { id: "", name: "No id" },
+        "junk",
+      ],
+    });
+    expect([...catalog.keys()]).toEqual(["diary-app", "cycle-intelligence"]);
+    expect(catalog.get("diary-app")?.name).toBe("Diary Pro");
+    expect(resolveRequestingApp(catalog, "cycle-intelligence", "en")).toEqual({
+      name: "Cycle Intelligence",
+      description: null,
+      icon: { type: "emoji", value: "🌙" },
+    });
+  });
+
+  it("[RQUK] a malformed partnerApps is ignored on its own; partnerApps without apps is not a catalog", () => {
+    expect([...parseCatalog({ schemaVersion: 1, apps: [{ id: "a", name: "A" }], partnerApps: "x" }).keys()]).toEqual(["a"]);
+    expect(parseCatalog({ schemaVersion: 1, partnerApps: [{ id: "a", name: "A" }] }).size).toBe(0);
+  });
+});
+
 describe("[APCI] icon validation", () => {
   it("[API1] keeps an emoji, an https URL and a raster image data URL", () => {
     expect(iconOf({ type: "emoji", value: "📓" })).toEqual({ type: "emoji", value: "📓" });

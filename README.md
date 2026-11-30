@@ -128,9 +128,40 @@ of them keeps a stable interface; everything else can be merged from upstream.
 | `src/extensions/streamLabels.ts` | `loadStreamLabels(serviceInfoUrl)` returning a `(streamId) => label \| null` resolver, to show your data model's names on consent rows. Default: no labels. | The resolver type. |
 | `src/components/consent/ConsentPanel.tsx` | Your consent screen layout; the access-request and OAuth2 pages pass it the app, the rows, the choice state and the actions. | `ConsentPanelProps`. |
 
-The requesting app's name and icon on consent screens come from the operator's
-app catalog (`settings.json` `appCatalogUrl`, see Deploy), never from the app
-itself.
+### How a requesting app is named on the access-request page (`/auth`)
+
+An access request is not authenticated: nothing proves which app sent it. The
+page therefore names the app in this order of trust:
+
+1. **The operator's catalog** (`settings.json` `appCatalogUrl`, see Deploy)
+   knows the request's `requestingAppId`: its curated name, icon and
+   description. Nothing the request says about itself is used.
+2. **The name the request declared** (`requesterDisplay`, sent by an
+   open-pryv.io core that supports it and has not switched it off with
+   `access:requesterDisplay: off`): shown in bold with, right under it, fixed
+   small print: "Name and logo provided by the app, not verified. Identifier:
+   `<requestingAppId>`" (`consent.declaredNote`). It is never shown alone, never
+   while the catalog lookup is still running (at most its 4 s timeout), and
+   never when it reads as the catalog name of another app (compared with case,
+   width, accents and spacing folded): the raw id is shown instead.
+3. **The raw `requestingAppId`**, as on an older core.
+
+A declared **purpose** (one line, at most 140 characters) is shown as plain
+text, never as a link, in a fixed frame naming who says it: "{{app}} says:
+“...”" (`consent.declaredPurpose`), under the sign-in prompt and on the
+consent panel. Headings, buttons, the permission list and every other sentence
+stay the platform's.
+
+A declared **logo** is shown only when the core serves it: the core keeps a
+logo only on a host listed in its `access:logoHosts` (empty by default, so no
+declared logo is shown), and this page shows it only over https, fetched by
+the user's browser without a referrer and hidden if it fails to load. The
+user's browser contacts that host, so list only hosts you trust with that. If
+you send a `Content-Security-Policy` with `img-src`, list the same hosts there,
+or the logos stay blank.
+
+The OAuth2 page (`/oauth2-authorize`) names a client from the catalog first,
+then from the core's client registry (see the core's `oauth:logoHosts`).
 
 ## Develop
 
@@ -664,7 +695,7 @@ app without rebuilding. Every key is optional; the shipped file is `{}`.
 | `trustedApiOrigins` | Core origins the OAuth2 consent page may talk to, added to `VITE_OAUTH_TRUSTED_API_ORIGINS`: exact origins, or a one-label wildcard `https://*.example.com` (per-user hosts; one label down only, never the apex; list only a domain you control, never a public suffix such as `*.co.uk` or `*.github.io`). With `allowedServiceInfoUrls`, access-request poll URLs on these origins (from either list) are accepted too; on a deployment serving several platforms, links to such a core must name their platform with `pryvServiceInfoUrl` / `serviceInfo`, or sign-in goes to the first allowed platform. |
 | `returnPolicy.trustedOrigins`, `returnPolicy.otherOrigins` | Your rule for the addresses a link asks the pages to send the browser to by themselves once the user has answered: `returnUrl` on `/cmc-accept` and `/cmc-scope-update` (redirect mode), `backUrl` on `/auth` in a tab, and `returnURL` after a completed sign-in (`/signin`, the second factor, a third-party provider, `/register`). Anyone can build such a link, so you may want to restrict where it leads. `trustedOrigins` (exact origins, `https://`, or `http://` on loopback only) and this app's own origin are always followed; any other origin gets `otherOrigins`: `"follow"` (the default), `"confirm"` (the hand-off pages show a "Return to {host}" link the user clicks; `/auth` shows "This request is complete" with the header's back link; a sign-in lands on the account profile with that link) or `"stay"` (not followed; the page shows the outcome; a sign-in lands on the account profile with a notice). Key absent: every http(s) address is followed. Not covered: an access request's own `returnURL` on `/auth` (the requesting app's redirect, answered on the consent screen, which shows its host), which is always followed when it is an http(s) address; to restrict it, register each app's origins on the core (`access.returnOrigins`), which then refuses a request whose `returnURL` is on another origin before anyone signs in. A separate list from `trustedApiOrigins`, which names cores. |
 | `legal.terms`, `legal.privacy` | Links shown at registration, each a URL or a `{ "<lang>": url }` map. When at least one resolves, registering requires ticking "I accept". The Terms fall back to the platform's service-info `terms`. |
-| `appCatalogUrl` | The operator's app list, used to name apps on the consent screens (`/auth`, `/oauth2-authorize`) by their id. Apps not listed show their raw id, never a name the app supplies about itself. See the format below. The catalog only names apps: the origins an app's access requests may return to are set on the core (`access.returnOrigins`). |
+| `appCatalogUrl` | The operator's app list, used to name apps on the consent screens (`/auth`, `/oauth2-authorize`) by their id. Apps not listed show their raw id, or on `/auth` a name the request declared, marked as not verified (see [How a requesting app is named](#how-a-requesting-app-is-named-on-the-access-request-page-auth)). See the format below. The catalog only names apps: the origins an app's access requests may return to are set on the core (`access.returnOrigins`). |
 | `theme.default`, `theme.userChoice` | The light / dark default: `"system"` (follow the OS, the default), `"light"` or `"dark"`. `userChoice` (default `true`) shows the theme toggle in the header and lets a user's stored pick override the default; `false` hides the toggle and always applies the default. Invalid values are ignored. See [Theming](#theming). |
 
 Only absolute `http(s)` URLs are accepted. For the same concern the order is:
@@ -684,11 +715,15 @@ is the exception: it is never read from the URL.
       "icon": { "type": "emoji", "value": "🌙" },
       "provider": "Example Ltd"
     }
+  ],
+  "partnerApps": [
+    { "id": "partner-app", "name": "Partner App" }
   ]
 }
 ```
 
-`icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
+`partnerApps` (optional, same entry shape) names requesting apps too; an id
+listed in both keeps its `apps` entry. `icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
 or WebP data URL; no SVG); an invalid icon is ignored and the entry kept. A
 newer `schemaVersion` is ignored. The file is fetched once, with no
 credentials, within 4 seconds; when unset or unreachable, screens show the raw
