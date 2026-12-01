@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.41.0 - 2026-12-01
+
+`/auth` names a catalogued app only for a browser arriving from one of the entry's new `origins`; add them to your
+catalog before upgrading, or the page shows the app id.
+
 ### Security / operator action
 
 - **`/auth` shows a catalog name and icon only when the entry lists `origins` and the user arrives from one of
