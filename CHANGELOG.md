@@ -27,6 +27,9 @@
 - **Account sections on small screens:** below the `lg` breakpoint the row of tabs that scrolled sideways is
   replaced by a menu button that names the current section (hamburger icon) and opens the list of sections; it
   closes when a section is chosen, on Escape and on a press outside. From `lg` the vertical list is unchanged.
+- **`react-router-dom` 7.18.7** (from 7.18.3): picks up the fix for GHSA-mjj8-rxh9-q8f5 (HTML escaping in meta
+  refresh attributes, server rendering); this single-page app does not render on a server, so the bump is
+  precautionary.
 - **Form fields use 16px text on touch screens** (`pointer: coarse`), so iOS Safari no longer zooms the page in
   when a field takes focus and leaves it cut on both sides.
 - **The `/auth` sign-in prompt** carries the app's icon (catalog or declared logo), like the OAuth2 one; its text
