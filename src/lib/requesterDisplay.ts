@@ -19,9 +19,9 @@ import type { AppCatalog } from "./appCatalog";
 import { localeCandidates } from "./localeMatch";
 import { httpUrlOrNull } from "./safeRedirect";
 
-/** Longest declared name, in characters (the core's limit). */
+/** Longest declared name, in UTF-16 code units of its NFC, trimmed form (the core's limit). */
 export const MAX_DECLARED_NAME = 64;
-/** Longest declared purpose, in characters (the core's limit). */
+/** Longest declared purpose, in UTF-16 code units of its NFC, trimmed form (the core's limit). */
 export const MAX_DECLARED_PURPOSE = 140;
 /** Longest logo URL, in characters. */
 export const MAX_DECLARED_LOGO = 2048;
@@ -53,35 +53,59 @@ const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
  * (`Cs`), unassigned code points (`Cn`), line and paragraph separators
  * (`Zl`, `Zp`). Plus the invisible fillers and blanks that are letters,
  * marks or symbols by category: combining grapheme joiner, Hangul fillers,
- * Khmer inherent vowels, Mongolian variation selectors, braille blank.
+ * Khmer inherent vowels, Mongolian variation selectors, braille blank,
+ * Khitan filler, musical null notehead, and the variation selectors
+ * U+FE00-FE0E and U+E0100-E01EF (no rendering after a letter).
+ *
+ * The same rules as the core's, so the core never keeps a text this page
+ * then drops. Zero-width joiner and non-joiner are refused on purpose, at the
+ * cost of some Persian and Indic spellings and of emoji ZWJ sequences.
  *
  * Written with escapes only: a literal invisible character in the source can
  * be dropped by an editor without anyone seeing it.
  */
 const INVISIBLE_CLASS =
   "\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Cn}\\p{Zl}\\p{Zp}" +
-  "\\u{034F}\\u{115F}\\u{1160}\\u{17B4}\\u{17B5}\\u{180B}-\\u{180F}\\u{2800}\\u{3164}\\u{FFA0}";
-const FORBIDDEN = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
-const INVISIBLE_ALL = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
+  "\\u{034F}\\u{115F}\\u{1160}\\u{17B4}\\u{17B5}\\u{180B}-\\u{180F}\\u{2800}\\u{3164}\\u{FFA0}" +
+  "\\u{FE00}-\\u{FE0E}\\u{16FE4}\\u{1D159}\\u{E0100}-\\u{E01EF}";
+/**
+ * U+FE0F (emoji presentation) is kept after a symbol or an emoji, its use;
+ * refused at the start of a text or right after a letter or digit, where it
+ * renders as nothing.
+ */
+const FORBIDDEN = new RegExp(`[${INVISIBLE_CLASS}]|(?:^|[\\p{L}\\p{N}])\\u{FE0F}`, "u");
+const INVISIBLE_ALL = new RegExp(`[${INVISIBLE_CLASS}\\u{FE0F}]`, "gu");
+/** A name needs a letter or a digit: no mark-only, symbol-only or near-blank name. */
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
-function textOk(v: unknown, max: number): v is string {
-  if (typeof v !== "string") return false;
-  const t = v.trim();
-  return t !== "" && Array.from(t).length <= max && !FORBIDDEN.test(v);
+/** The stored form of a declared text: NFC, trimmed. */
+function storedForm(v: string): string {
+  return v.normalize("NFC").trim();
+}
+
+/**
+ * Whether a declared text is valid: no forbidden character in the text as
+ * sent, and its stored form (NFC, trimmed) is 1 to `max` UTF-16 code units
+ * (the core's count: most characters count for one, emoji for two).
+ */
+function textOk(v: unknown, max: number, needsLetter: boolean): v is string {
+  if (typeof v !== "string" || FORBIDDEN.test(v)) return false;
+  const t = storedForm(v);
+  return t !== "" && t.length <= max && (!needsLetter || LETTER_OR_DIGIT.test(t));
 }
 
 /**
  * The valid texts of a declared text (a string, or a map by language code),
- * keyed by language (`""` for a plain string), or null when the value is not
- * one of those shapes or holds no valid text. Invalid entries of a map are
- * left out.
+ * in their stored form, keyed by language (`""` for a plain string), or null
+ * when the value is not one of those shapes or holds no valid text. Invalid
+ * entries of a map are left out.
  */
-function validTexts(v: unknown, max: number): Map<string, string> | null {
-  if (typeof v === "string") return textOk(v, max) ? new Map([["", v.trim()]]) : null;
+function validTexts(v: unknown, max: number, needsLetter = false): Map<string, string> | null {
+  if (typeof v === "string") return textOk(v, max, needsLetter) ? new Map([["", storedForm(v)]]) : null;
   if (v == null || typeof v !== "object" || Array.isArray(v)) return null;
   const out = new Map<string, string>();
   for (const [lang, text] of Object.entries(v as Record<string, unknown>).slice(0, MAX_LANGUAGES)) {
-    if (LANGUAGE_CODE.test(lang) && textOk(text, max)) out.set(lang, text.trim());
+    if (LANGUAGE_CODE.test(lang) && textOk(text, max, needsLetter)) out.set(lang, storedForm(text));
   }
   return out.size > 0 ? out : null;
 }
@@ -112,7 +136,7 @@ function logoOrNull(v: unknown): string | null {
 export function parseRequesterDisplay(raw: unknown, language: string): RequesterDisplay | null {
   if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-  const names = validTexts(r.name, MAX_DECLARED_NAME);
+  const names = validTexts(r.name, MAX_DECLARED_NAME, true);
   if (names == null) return null;
   const purposes = validTexts(r.purpose, MAX_DECLARED_PURPOSE);
   return {

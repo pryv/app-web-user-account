@@ -106,6 +106,50 @@ describe("[RQUP] parseRequesterDisplay", () => {
     }
     expect(parseRequesterDisplay({ name: "Cycle", purpose: "Tracks\u00AD your cycle" }, "en")?.purpose).toBeNull();
   });
+
+  it("[RQUJ] variation selectors and the other invisible marks the core refuses are refused too", () => {
+    for (const name of [
+      "Dia\uFE0Fry", // emoji presentation selector after a letter
+      "\uFE0FDiary", // at the start
+      "Diary1\uFE0F", // after a digit
+      "Dia\uFE00ry", // variation selector 1
+      "Dia\uFE0Ery", // text presentation selector
+      "Dia\u{E0100}ry", // variation selector 17
+      "Dia\u{E01EF}ry", // variation selector 256
+      "Dia\u{16FE4}ry", // Khitan filler
+      "Dia\u{1D159}ry", // musical null notehead
+    ]) {
+      expect(parseRequesterDisplay({ name }, "en"), JSON.stringify(name)).toBeNull();
+    }
+    expect(parseRequesterDisplay({ name: "Cycle", purpose: "Tracks\uFE00 your cycle" }, "en")?.purpose).toBeNull();
+    // Emoji presentation after a symbol stays possible.
+    expect(parseRequesterDisplay({ name: "Diary \u2764\uFE0F" }, "en")?.name).toBe("Diary \u2764\uFE0F");
+  });
+
+  it("[RQUJ] a name needs a letter or a digit; a purpose does not", () => {
+    for (const name of ["\u0301", "!!!", "\u2764\uFE0F", "- . -"]) {
+      expect(parseRequesterDisplay({ name }, "en"), JSON.stringify(name)).toBeNull();
+    }
+    expect(parseRequesterDisplay({ name: "7" }, "en")?.name).toBe("7");
+    expect(parseRequesterDisplay({ name: "\u65E5\u8A18" }, "en")?.name).toBe("\u65E5\u8A18");
+    expect(parseRequesterDisplay({ name: { en: "!!!", fr: "Journal" } }, "en")?.name).toBe("Journal");
+    expect(parseRequesterDisplay({ name: "Cycle", purpose: "\u2764\uFE0F" }, "en")?.purpose).toBe("\u2764\uFE0F");
+  });
+
+  it("[RQUJ] the caps apply to the NFC, trimmed form, in UTF-16 code units", () => {
+    // 64 characters with spaces around: kept, trimmed.
+    expect(parseRequesterDisplay({ name: "  " + "x".repeat(64) + "  " }, "en")?.name).toBe("x".repeat(64));
+    // 64 after NFC from a longer decomposed input: kept, in NFC.
+    const decomposed = "e\u0301".repeat(64);
+    expect(decomposed.length).toBe(128);
+    expect(parseRequesterDisplay({ name: decomposed }, "en")?.name).toBe("\u00E9".repeat(64));
+    expect(parseRequesterDisplay({ name: "e\u0301".repeat(65) }, "en")).toBeNull();
+    // An emoji counts for two: 32 fit in a name, 33 do not.
+    expect(parseRequesterDisplay({ name: "A" + "\u{1F600}".repeat(31) }, "en")?.name).toHaveLength(63);
+    expect(parseRequesterDisplay({ name: "A" + "\u{1F600}".repeat(32) }, "en")).toBeNull();
+    expect(parseRequesterDisplay({ name: "Cycle", purpose: "\u{1F600}".repeat(71) }, "en")?.purpose).toBeNull();
+    expect(parseRequesterDisplay({ name: "Cycle", purpose: "\u{1F600}".repeat(70) }, "en")?.purpose).toHaveLength(140);
+  });
 });
 
 describe("[RQUC] collidesWithCatalog", () => {
