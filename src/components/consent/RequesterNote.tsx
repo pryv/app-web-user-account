@@ -11,7 +11,7 @@ export function RequesterNote({ appId, className = "" }: { appId: string; classN
     <span data-testid="requester-declared-note" className={`block text-xs text-muted ${className}`}>
       {tNodes("consent.declaredNote", {
         id: (
-          <span dir="ltr" className="font-mono break-all" style={{ unicodeBidi: "isolate" }}>
+          <span dir="ltr" className="font-mono break-words" style={{ unicodeBidi: "isolate" }}>
             {appId}
           </span>
         ),
