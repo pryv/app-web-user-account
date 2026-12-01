@@ -690,6 +690,8 @@
     "refusalChoiceNotAllowed": "This request must be accepted in full or refused.",
     "refusalEmptyGrant": "Nothing was granted. Tick at least one permission, or refuse the request.",
     "refusalMismatch": "The access that was created does not match what this app requested. Please try again.",
+    "refusalExpired": "This request has expired. Start again from the app.",
+    "refusalOther": "The access could not be handed over to this app. Please try again, or start again from the app. ({{detail}})",
     "errorTickOne": "Tick at least one permission, or refuse the request.",
     "requestComplete": "This request is complete. You can close this window.",
     "grantHeading": "Grant {{app}} access to:",

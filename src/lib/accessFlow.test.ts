@@ -337,6 +337,35 @@ describe("consent form + accept-result shaping", () => {
     expect(unavailable.errorId).toBe("consent-check-unavailable");
   });
 
+  it("[AFCD] keeps the core's message and the offending permissions for diagnostics", async () => {
+    const offending = [{ streamId: "diary", level: "read" }];
+    stubFetch(400, {
+      error: {
+        id: "invalid-consent-grant",
+        message: "Permissions the app marked as mandatory are missing from the access.",
+        data: { reason: "mandatory-refused", offending },
+      },
+    });
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({
+      status: 400,
+      errorId: "invalid-consent-grant",
+      reason: "mandatory-refused",
+      message: "Permissions the app marked as mandatory are missing from the access.",
+      offending,
+    });
+
+    stubFetch(400, { error: { id: "unknown-access-key", message: "Unknown or expired access key" } });
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({
+      status: 400,
+      errorId: "unknown-access-key",
+      message: "Unknown or expired access key",
+    });
+
+    // Fields of the wrong type are dropped, not passed on.
+    stubFetch(500, { error: { id: 7, message: { html: "<b>x</b>" }, data: { reason: [], offending: "all" } } });
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({ status: 500 });
+  });
+
   it("[AFC3] a success, or an error body that is not JSON, carries no reason", async () => {
     stubFetch(200, { status: "ACCEPTED" });
     expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({ status: 200 });

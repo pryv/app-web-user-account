@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`/auth` says why the register refused an accepted access, instead of always "does not match what this app
+  requested".** That text is now used only for an `invalid-consent-grant` (with its reason, as before). A request
+  the core no longer knows (`unknown-access-key`: expired, or lost to a core restart, since pending requests live in
+  the core's memory) reads "This request has expired. Start again from the app." (new text
+  `consent.refusalExpired`); any other refusal gets a generic text naming the HTTP status and error id, for example
+  `(HTTP 500 · unexpected-error)` (new text `consent.refusalOther`). The core's message and the offending
+  permissions are kept on `AccessStateUpdateResult` (`message`, `offending`) and logged to the console as plain
+  text; they are never rendered.
+- **A second Accept after a refused one works when the existing access was updated in place.** The core versions
+  an updated access (its id becomes `<base>:<serial>`), and the page retried with the id it had before the update,
+  which the core answers with 409 ("update access failed (409)"). The retry now updates the access the first
+  update returned. Likewise, when the existing access was replaced (deleted, then created afresh), the retry no
+  longer tries to delete it a second time.
+
 ## 0.41.0 - 2026-12-01
 
 `/auth` names a catalogued app only for a browser arriving from one of the entry's new `origins`; add them to your
