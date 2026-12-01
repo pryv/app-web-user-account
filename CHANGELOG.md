@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.40.0 - 2026-12-01
+
+Access requests can name themselves on `/auth` as a marked claim (open-pryv.io 2.0.0-rc.94 or later; older cores
+unchanged); the catalogue's `partnerApps[]` name requesting apps too; on small screens the account sections sit
+behind a menu button and form fields use 16px text on touch screens (no iOS focus zoom); `react-router-dom` 7.18.7.
+
 ### Added
 
 - **An access request can name itself on `/auth`.** When the operator's catalog does not know the request's
