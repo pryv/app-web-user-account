@@ -14,19 +14,31 @@
  * raw id and a "not verified" note), and never when it reads as another
  * catalogued app's name (see `useRequesterIdentity`).
  *
+ * **On `/auth` the catalog vouches only for a request started from the app's
+ * own origin.** An access request is not authenticated: anyone can send a
+ * catalogued id. So the access-request page shows an entry's name and icon
+ * only when the entry lists `origins` and the user's browser arrived from one
+ * of them (`lib/arrivalOrigin.ts`); otherwise the request is shown as any
+ * uncatalogued one. The OAuth2 page, where the client is bound to its
+ * redirect, names a catalogued app whether or not it lists origins.
+ *
  * **Never blocks consent.** Every failure path (no URL configured, network
  * error, timeout, oversized or malformed file) resolves to an empty catalog, so
  * the screen renders with the raw id rather than stalling or erroring.
  *
  * File format (`apps/list.json`, schema v1):
  *   { schemaVersion: 1, apps: [{ id, name, description?: { en, <tag>? … },
- *     icon?: { type: "emoji" | "base64" | "url", value }, provider? }],
+ *     icon?: { type: "emoji" | "base64" | "url", value }, provider?,
+ *     origins?: [ "https://app.example.com" | "https://*.example.com", … ] }],
  *     partnerApps?: [ same entry shape ] }
- * `apps` and `partnerApps` both name requesting apps, on every consent page;
- * the first entry of an id wins, so an id listed in both keeps its `apps`
+ * (`origins`: grammar in `lib/arrivalOrigin.ts`, at most 32, an invalid item
+ * dropped on its own.)
+ * `apps` and `partnerApps` both name requesting apps (on `/auth` under the
+ * `origins` rule above); the first entry of an id wins, so an id listed in both keeps its `apps`
  * entry.
  */
 
+import { MAX_ORIGINS, originPattern } from "./arrivalOrigin";
 import { getAppCatalogUrl } from "./deployedSettings";
 import { isNonEmptyString, pickLocalized } from "./localeMatch";
 import { httpUrlOrNull } from "./safeRedirect";
@@ -59,6 +71,8 @@ export interface CatalogApp {
   description?: LocalizedText;
   icon?: CatalogIcon;
   provider?: string;
+  /** Where the app's pages are served (normalised): `/auth` names the app only for a request opened from one. */
+  origins?: string[];
 }
 
 export type AppCatalog = ReadonlyMap<string, CatalogApp>;
@@ -149,7 +163,23 @@ export function asCatalogApp(raw: unknown): CatalogApp | null {
     description: asLocalizedText(r.description),
     icon: asIcon(r.icon),
     provider: typeof r.provider === "string" ? r.provider : undefined,
+    origins: asOrigins(r.origins),
   };
+}
+
+/**
+ * An entry's `origins`, normalised: undefined when not an array ("no
+ * origins"); else its first {@link MAX_ORIGINS} items, each invalid one
+ * dropped on its own.
+ */
+export function asOrigins(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: string[] = [];
+  for (const item of v.slice(0, MAX_ORIGINS)) {
+    const pattern = originPattern(item);
+    if (pattern != null) out.push(pattern);
+  }
+  return out;
 }
 
 /** A language tag key: `en`, `pt-BR`, `zh-Hant-TW` (also `pt_BR`). */

@@ -130,12 +130,25 @@ of them keeps a stable interface; everything else can be merged from upstream.
 
 ### How a requesting app is named on the access-request page (`/auth`)
 
-An access request is not authenticated: nothing proves which app sent it. The
-page therefore names the app in this order of trust:
+An access request is not authenticated: nothing proves which app sent it, and
+whoever creates a request reads its outcome by polling its key, whatever
+`returnURL` it names. The page therefore names the app in this order of trust:
 
 1. **The operator's catalog** (`settings.json` `appCatalogUrl`, see Deploy)
-   knows the request's `requestingAppId`: its curated name, icon and
+   knows the request's `requestingAppId`, its entry lists `origins`, and the
+   user's browser arrived on `/auth` from one of them (the app's page opened
+   the pop-up or navigated to `authUrl`): its curated name, icon and
    description. Nothing the request says about itself is used.
+
+   The arrival origin is the origin of the page's referrer, recorded once per
+   request key in the tab (a later load of the same request, back from a
+   sign-in through another site, keeps the first). A request opened any other
+   way (a link in a mail or a chat, a server redirect from another site, a
+   page that sends no referrer, the account app itself) is shown as an
+   uncatalogued one: the tiers below, and the declared name may then not be
+   the app's own catalog name either. An entry without `origins` is never
+   named on `/auth` (it still is on `/oauth2-authorize`). For a name on
+   flows a server starts (links sent by mail), use OAuth2.
 2. **The name the request declared** (`requesterDisplay`, sent by an
    open-pryv.io core that supports it and has not switched it off with
    `access:requesterDisplay: off`): shown in bold with, right under it, fixed
@@ -162,9 +175,10 @@ verified.
 A declared **purpose** (one line, at most 140 UTF-16 code units) is shown as plain
 text, never as a link, in a fixed frame naming who says it: "{{app}} says:
 “...”" (`consent.declaredPurpose`), under the sign-in prompt and on the
-consent panel. It is not shown for a catalogued app: anyone can send a
-catalogued id, and the sender's words must not read as the curated app's (the
-catalog's description is shown instead). Headings, buttons, the permission
+consent panel. It is never shown under a catalog name: the sender's words
+must not read as the curated app's (the catalog's description is shown
+instead). A catalogued id the page does not name (see above) shows its purpose
+attributed to the raw id, as any other request. Headings, buttons, the permission
 list and every other sentence stay the platform's.
 
 A declared **logo** is shown only when the core serves it: the core keeps a
@@ -710,7 +724,7 @@ app without rebuilding. Every key is optional; the shipped file is `{}`.
 | `trustedApiOrigins` | Core origins the OAuth2 consent page may talk to, added to `VITE_OAUTH_TRUSTED_API_ORIGINS`: exact origins, or a one-label wildcard `https://*.example.com` (per-user hosts; one label down only, never the apex; list only a domain you control, never a public suffix such as `*.co.uk` or `*.github.io`). With `allowedServiceInfoUrls`, access-request poll URLs on these origins (from either list) are accepted too; on a deployment serving several platforms, links to such a core must name their platform with `pryvServiceInfoUrl` / `serviceInfo`, or sign-in goes to the first allowed platform. |
 | `returnPolicy.trustedOrigins`, `returnPolicy.otherOrigins` | Your rule for the addresses a link asks the pages to send the browser to by themselves once the user has answered: `returnUrl` on `/cmc-accept` and `/cmc-scope-update` (redirect mode), `backUrl` on `/auth` in a tab, and `returnURL` after a completed sign-in (`/signin`, the second factor, a third-party provider, `/register`). Anyone can build such a link, so you may want to restrict where it leads. `trustedOrigins` (exact origins, `https://`, or `http://` on loopback only) and this app's own origin are always followed; any other origin gets `otherOrigins`: `"follow"` (the default), `"confirm"` (the hand-off pages show a "Return to {host}" link the user clicks; `/auth` shows "This request is complete" with the header's back link; a sign-in lands on the account profile with that link) or `"stay"` (not followed; the page shows the outcome; a sign-in lands on the account profile with a notice). Key absent: every http(s) address is followed. Not covered: an access request's own `returnURL` on `/auth` (the requesting app's redirect, answered on the consent screen, which shows its host), which is always followed when it is an http(s) address; to restrict it, register each app's origins on the core (`access.returnOrigins`), which then refuses a request whose `returnURL` is on another origin before anyone signs in. A separate list from `trustedApiOrigins`, which names cores. |
 | `legal.terms`, `legal.privacy` | Links shown at registration, each a URL or a `{ "<lang>": url }` map. When at least one resolves, registering requires ticking "I accept". The Terms fall back to the platform's service-info `terms`. |
-| `appCatalogUrl` | The operator's app list, used to name apps on the consent screens (`/auth`, `/oauth2-authorize`) by their id. Apps not listed show their raw id, or on `/auth` a name the request declared, marked as not verified (see [How a requesting app is named](#how-a-requesting-app-is-named-on-the-access-request-page-auth)). See the format below. The catalog only names apps: the origins an app's access requests may return to are set on the core (`access.returnOrigins`). |
+| `appCatalogUrl` | The operator's app list, used to name apps on the consent screens (`/auth`, `/oauth2-authorize`) by their id; on `/auth` only for a request opened from one of the entry's `origins`. Apps not listed (or not vouched for on `/auth`) show their raw id, or on `/auth` a name the request declared, marked as not verified (see [How a requesting app is named](#how-a-requesting-app-is-named-on-the-access-request-page-auth)). See the format below. The catalog only names apps: the origins an app's access requests may return to are set on the core (`access.returnOrigins`), which restricts where a request may send the user back and does not prove who created it. |
 | `theme.default`, `theme.userChoice` | The light / dark default: `"system"` (follow the OS, the default), `"light"` or `"dark"`. `userChoice` (default `true`) shows the theme toggle in the header and lets a user's stored pick override the default; `false` hides the toggle and always applies the default. Invalid values are ignored. See [Theming](#theming). |
 
 Only absolute `http(s)` URLs are accepted. For the same concern the order is:
@@ -728,18 +742,36 @@ is the exception: it is never read from the URL.
       "name": "My App",
       "description": { "en": "Tracks your sleep.", "fr": "Suit votre sommeil." },
       "icon": { "type": "emoji", "value": "🌙" },
-      "provider": "Example Ltd"
+      "provider": "Example Ltd",
+      "origins": ["https://my-app.example.com", "https://*.bridges.example.com"]
     }
   ],
   "partnerApps": [
-    { "id": "partner-app", "name": "Partner App" }
+    { "id": "partner-app", "name": "Partner App", "origins": ["https://partner.example.org"] }
   ]
 }
 ```
 
-`partnerApps` (optional, same entry shape) names requesting apps too, on every
-consent page (`/auth`, `/oauth2-authorize`, the CMC pages); the first entry of
-an id wins, so an id listed in both keeps its `apps` entry.
+`origins` (optional, at most 32; any more are ignored) lists where the app's
+pages are served. `/auth` names the app only for a request the user's browser
+opened from one of them; without `origins` the entry still names the app on
+`/oauth2-authorize`, but `/auth` shows the raw id. Each item is one of:
+- an exact origin, `https://host[:port]`, or `http://host[:port]` on a
+  loopback host only (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`, for
+  local development; a plain-http origin elsewhere is refused): no path,
+  query, fragment or user information;
+- `https://*.example.com[:port]`: every host under `example.com`, at any
+  depth, https only; never `example.com` itself, never a single-label base
+  such as `https://*.com`.
+
+An invalid item is dropped on its own; a value that is not an array counts as
+no origins. List only origins the app fully controls: a page there that
+forwards to any URL it is given (an open redirect), or shows links users post,
+lets anyone open `/auth` from that origin.
+
+`partnerApps` (optional, same entry shape) names requesting apps too, on
+`/oauth2-authorize` and on `/auth` under the same `origins` rule; the first
+entry of an id wins, so an id listed in both keeps its `apps` entry.
 
 `icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
 or WebP data URL; no SVG); an invalid icon is ignored and the entry kept. A
