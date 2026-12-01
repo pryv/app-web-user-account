@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, waitFor, cleanup } from "@testing-library/react";
+import { renderHook, waitFor, cleanup, act } from "@testing-library/react";
 
 const ext = vi.hoisted(() => ({ loadStreamLabels: vi.fn() }));
 vi.mock("../extensions/streamLabels", () => ext);
 
 import { useRequestingApp, useRequesterIdentity, useStreamLabels } from "./useConsentDisplay";
 import { resetStreamLabels } from "./streamLabels";
-import { resetAppCatalog } from "./appCatalog";
+import { getAppCatalog, resetAppCatalog } from "./appCatalog";
+import { recordArrival, resetArrivals } from "./arrivalOrigin";
 import { _setDeployedSettingsForTest } from "./deployedSettings";
 
 const SVC = "https://core.test/service/info";
@@ -75,18 +76,107 @@ describe("[RQUY] useRequesterIdentity", () => {
   const CATALOG_URL = "https://assets.test/apps/list.json";
   const CATALOG_FILE = {
     schemaVersion: 1,
-    apps: [{ id: "diary-app", name: "Diary Pro", icon: { type: "emoji", value: "📓" } }],
+    apps: [
+      { id: "diary-app", name: "Diary Pro", icon: { type: "emoji", value: "📓" }, origins: ["https://diary.test"] },
+      { id: "notes-app", name: "Notes Plus", icon: { type: "emoji", value: "🗒" } },
+    ],
   };
   const DECLARED = {
     requestingAppId: "cycle-intelligence",
     requesterDisplay: { name: "Cycle Intelligence", logoUri: "https://logos.test/c.png", purpose: "Tracks your cycle" },
   };
 
-  beforeEach(() => resetAppCatalog());
+  beforeEach(() => {
+    resetAppCatalog();
+    resetArrivals();
+    sessionStorage.clear();
+  });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     _setDeployedSettingsForTest(null);
+  });
+
+  /** The hook's identity for `state` once the catalog lookup settled. */
+  async function settled(state: Parameters<typeof useRequesterIdentity>[0]) {
+    _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { result } = renderHook(() => useRequesterIdentity(state, SVC));
+    // The hook's own lookup (memoised): its answer reached the hook first.
+    await act(async () => {
+      await getAppCatalog(SVC);
+    });
+    return result.current;
+  }
+
+  it("[ARVA] a catalogued id opened from one of its origins: the catalog's name and icon, no purpose", async () => {
+    recordArrival("k1", "https://diary.test/app/page?x=1");
+    const identity = await settled({ ...DECLARED, key: "k1", requestingAppId: "diary-app" });
+    expect(identity).toEqual({
+      source: "catalog",
+      name: "Diary Pro",
+      icon: { type: "emoji", value: "📓" },
+      description: null,
+      appId: "diary-app",
+      purpose: null,
+    });
+  });
+
+  it("[ARVB] the same entry opened with no referrer, from another origin or from this app: the raw id", async () => {
+    for (const [key, referrer] of [
+      ["k-none", ""],
+      ["k-other", "https://evil.test/phish"],
+      ["k-self", window.location.origin + "/auth"],
+    ]) {
+      recordArrival(key, referrer);
+      const identity = await settled({ key, requestingAppId: "diary-app" });
+      expect(identity).toEqual({
+        source: "id",
+        name: "diary-app",
+        icon: null,
+        description: null,
+        appId: "diary-app",
+        purpose: null,
+      });
+      cleanup();
+    }
+    // Never recorded (a key the page did not see): the raw id too.
+    expect(await settled({ key: "k-unknown", requestingAppId: "diary-app" })).toMatchObject({ source: "id" });
+    expect(console.info).toHaveBeenCalledWith(
+      '[appCatalog] "diary-app" is listed but not shown by name: arrival origin not confirmed',
+    );
+  });
+
+  it("[ARVC] an entry without origins: the raw id, whatever the referrer; the purpose as on the id tier", async () => {
+    recordArrival("k1", "https://notes.test/");
+    const identity = await settled({
+      key: "k1",
+      requestingAppId: "notes-app",
+      requesterDisplay: { name: "Totally Different", purpose: "Keeps notes" },
+    });
+    // A declared name other than a catalog name: the declared tier, with its note.
+    expect(identity).toMatchObject({ source: "declared", name: "Totally Different", purpose: "Keeps notes" });
+    cleanup();
+    expect(await settled({ key: "k1", requestingAppId: "notes-app" })).toMatchObject({
+      source: "id",
+      name: "notes-app",
+      icon: null,
+    });
+  });
+
+  it("[ARVD] an unvouched catalogued id declaring its own catalog name (or a variant): the raw id; another name: declared", async () => {
+    recordArrival("k1", "https://evil.test/");
+    for (const name of ["Diary Pro", "díary-PRO"]) {
+      expect(
+        await settled({ key: "k1", requestingAppId: "diary-app", requesterDisplay: { name, purpose: "Sign in again" } }),
+      ).toMatchObject({ source: "id", name: "diary-app", icon: null, purpose: "Sign in again" });
+      cleanup();
+    }
+    expect(
+      await settled({ key: "k1", requestingAppId: "diary-app", requesterDisplay: { name: "Cycle Intelligence" } }),
+    ).toMatchObject({ source: "declared", name: "Cycle Intelligence", appId: "diary-app" });
   });
 
   it("[RQUE] holds the declared identity back until the catalog lookup settled", async () => {
@@ -130,8 +220,10 @@ describe("[RQUY] useRequesterIdentity", () => {
   it("[RQUB] the catalog wins: curated name and icon, the declared name, logo and purpose ignored", async () => {
     _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
+    // Opened from the app's own origin, which its entry lists.
+    recordArrival("k1", "https://diary.test/");
     const { result } = renderHook(() =>
-      useRequesterIdentity({ ...DECLARED, requestingAppId: "diary-app" }, SVC),
+      useRequesterIdentity({ ...DECLARED, key: "k1", requestingAppId: "diary-app" }, SVC),
     );
     await waitFor(() =>
       expect(result.current).toMatchObject({

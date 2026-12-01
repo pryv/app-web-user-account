@@ -134,6 +134,22 @@ describe("[OANM] the requesting app's name on the OAuth2 sign-in", () => {
     expect(screen.queryByText("Registry app")).toBeNull();
   });
 
+  it("[ARVG] a catalogued client without origins, reached from another site, is still named by the catalog", async () => {
+    catalog.getAppCatalog.mockResolvedValue(parseCatalog({
+      schemaVersion: 1, apps: [{ id: CLIENT_ID, name: "Curated name" }],
+    }));
+    Object.defineProperty(document, "referrer", { configurable: true, get: () => "https://elsewhere.test/" });
+    try {
+      mockCore(() => ({ status: 200, body: { client: { clientId: CLIENT_ID, clientName: "Registry app" }, offer: OFFER } }));
+      renderPage();
+      await screen.findByText("Curated name");
+      await signIn();
+      expect(document.getElementById("oauthClientIdText")?.textContent).toBe("Curated name");
+    } finally {
+      Reflect.deleteProperty(document, "referrer");
+    }
+  });
+
   it("[OANM4] with no registered name, the id is shown marked as an identifier, never bare", async () => {
     mockCore(() => ({ status: 200, body: { client: { clientId: CLIENT_ID }, offer: OFFER } }));
     renderPage();

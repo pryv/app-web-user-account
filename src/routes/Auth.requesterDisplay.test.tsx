@@ -121,11 +121,17 @@ function state(extra: Record<string, unknown> = {}) {
 // Catalog lookups started before the current page was opened.
 let lookupsBefore = 0;
 
-function open(s: Record<string, unknown>) {
+/** Make `document.referrer` read `value`: where the browser came from. */
+function arriveFrom(value: string) {
+  Object.defineProperty(document, "referrer", { configurable: true, get: () => value });
+}
+
+function open(s: Record<string, unknown>, queryKey?: string) {
   lookupsBefore = catalog.getAppCatalog.mock.calls.length;
   flow.loadAccessState.mockResolvedValue(s);
+  const keyParam = queryKey != null ? "&key=" + encodeURIComponent(queryKey) : "";
   render(
-    <MemoryRouter initialEntries={["/auth?poll=" + encodeURIComponent(POLL)]}>
+    <MemoryRouter initialEntries={["/auth?poll=" + encodeURIComponent(POLL) + keyParam]}>
       <SessionProvider>
         <Auth />
       </SessionProvider>
@@ -165,13 +171,19 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     catalog.getAppCatalog.mockResolvedValue(
       parseCatalog({
         schemaVersion: 1,
-        apps: [{ id: "diary-app", name: "Diary Pro", icon: { type: "emoji", value: "📓" } }],
+        apps: [
+          { id: "diary-app", name: "Diary Pro", icon: { type: "emoji", value: "📓" }, origins: ["https://diary.test"] },
+        ],
       }),
     );
     localStorage.clear();
     sessionStorage.clear();
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(document, "referrer");
+    vi.restoreAllMocks();
+  });
 
   it("[RQUA] a declared name: the sign-in prompt and the consent panel show it, the note and the raw id", async () => {
     open(state({ requesterDisplay: { name: "Cycle Intelligence" } }));
@@ -191,8 +203,11 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
   });
 
   it("[RQUB] a catalogued id: the catalog's name and icon, no note, the declared name, logo and purpose ignored", async () => {
+    // Opened from the app's own page, an origin its catalog entry lists.
+    arriveFrom("https://diary.test/start");
     open(
       state({
+        key: "k1",
         requestingAppId: "diary-app",
         requesterDisplay: {
           name: "Cycle Intelligence",
@@ -214,6 +229,95 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     expect(screen.queryByTestId("requester-declared-note")).toBeNull();
     expect(screen.queryByTestId("requester-purpose")).toBeNull();
     expect(screen.queryByText(/Cycle Intelligence|session expired/)).toBeNull();
+  });
+
+  it("[ARVA] a catalogued id opened from a listed origin, recorded from the link's key: the catalog's name and icon", async () => {
+    arriveFrom("https://diary.test/");
+    open(state({ key: "k1", requestingAppId: "diary-app" }), "k1");
+    const p = await prompt();
+    await waitFor(() => expect(p.textContent).toContain("Sign in to grant access to Diary Pro."));
+    expect(p.textContent).toContain("📓");
+    expect(screen.queryByTestId("requester-declared-note")).toBeNull();
+    expect(sessionStorage.getItem("arrival:k1")).toBe("https://diary.test");
+  });
+
+  it("[ARVB] the same request opened from a link elsewhere, with no referrer or from this app: the raw id, no icon", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    // Positive control: the same helper names the app from a listed origin.
+    arriveFrom("https://diary.test/");
+    open(state({ key: "k-good", requestingAppId: "diary-app" }), "k-good");
+    {
+      const p0 = await prompt();
+      await waitFor(() => expect(p0.textContent).toContain("Diary Pro"));
+    }
+    cleanup();
+    for (const [key, referrer] of [
+      ["k-evil", "https://evil.test/mail"],
+      ["k-none", ""],
+      ["k-self", window.location.origin + "/signin"],
+    ]) {
+      arriveFrom(referrer);
+      open(
+        state({
+          key,
+          requestingAppId: "diary-app",
+          requesterDisplay: { name: "Diary Pro", purpose: "Your session expired, sign in again" },
+        }),
+        key,
+      );
+      const p = await prompt();
+      expect(p.textContent).toContain("Sign in to grant access to diary-app.");
+      expect(p.textContent).not.toContain("📓");
+      expect(screen.queryByTestId("requester-declared-note")).toBeNull();
+      // The purpose stays attributed to the raw id, as on that tier.
+      expect(screen.getByTestId("requester-purpose").textContent).toBe(
+        "diary-app says: “Your session expired, sign in again”",
+      );
+      cleanup();
+    }
+    expect(info).toHaveBeenCalledWith('[appCatalog] "diary-app" is listed but not shown by name: arrival origin not confirmed');
+  });
+
+  it("[ARVE] the first arrival wins: back in the same tab from another site, the request keeps its origin", async () => {
+    arriveFrom("https://diary.test/");
+    open(state({ key: "k1", requestingAppId: "diary-app" }), "k1");
+    {
+      const p0 = await prompt();
+      await waitFor(() => expect(p0.textContent).toContain("Diary Pro"));
+    }
+    cleanup();
+    // The same request again, after a sign-in through another site.
+    arriveFrom("https://accounts.idp.test/");
+    open(state({ key: "k1", requestingAppId: "diary-app" }), "k1");
+    {
+      const p0 = await prompt();
+      await waitFor(() => expect(p0.textContent).toContain("Diary Pro"));
+    }
+    // A link whose key differs from the request it loads: the request's own key is read.
+    cleanup();
+    arriveFrom("https://evil.test/");
+    open(state({ key: "k-attacker", requestingAppId: "diary-app" }), "k1");
+    const p = await prompt();
+    expect(p.textContent).toContain("Sign in to grant access to diary-app.");
+  });
+
+  it("[ARVE] the link's key is recorded at the first render, before the request is loaded", async () => {
+    // Left before the poll state arrived (a sign-in through another site).
+    arriveFrom("https://diary.test/");
+    flow.loadAccessState.mockReturnValue(new Promise(() => {}));
+    render(
+      <MemoryRouter initialEntries={["/auth?poll=" + encodeURIComponent(POLL) + "&key=k1"]}>
+        <SessionProvider>
+          <Auth />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    expect(sessionStorage.getItem("arrival:k1")).toBe("https://diary.test");
+    cleanup();
+    arriveFrom("https://accounts.idp.test/");
+    open(state({ key: "k1", requestingAppId: "diary-app" }), "k1");
+    const p = await prompt();
+    await waitFor(() => expect(p.textContent).toContain("Sign in to grant access to Diary Pro."));
   });
 
   it("[RQUH] on the raw-id tier the purpose is shown, attributed to the id", async () => {

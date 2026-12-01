@@ -67,6 +67,7 @@ const OFFER = [{ streamId: "diary", level: "read", defaultName: "Journal" }];
 async function renderAndSignIn(requestingAppId: string) {
   flow.loadAccessState.mockResolvedValue({
     status: "NEED_SIGNIN",
+    key: "k1",
     requestingAppId,
     requestedPermissions: OFFER,
     serviceInfo: { api: "https://{username}.core.test/", register: "https://core.test/" },
@@ -102,12 +103,19 @@ describe("[AUCT] /auth consent names the app from the catalog", () => {
             name: "Diary Pro",
             description: { en: "Keeps your diary" },
             icon: { type: "emoji", value: "📓" },
+            origins: ["https://diary.test"],
           },
         ],
       }),
     );
+    // Every request here is opened from the app's own page, an origin its entry lists.
+    sessionStorage.clear();
+    Object.defineProperty(document, "referrer", { configurable: true, get: () => "https://diary.test/" });
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(document, "referrer");
+  });
 
   it("[AUT1] shows the curated name, icon and description for a catalogued app", async () => {
     await renderAndSignIn("diary-app");
