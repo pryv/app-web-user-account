@@ -767,7 +767,11 @@ opened from one of them; without `origins` the entry still names the app on
 An invalid item is dropped on its own; a value that is not an array counts as
 no origins. List only origins the app fully controls: a page there that
 forwards to any URL it is given (an open redirect), or shows links users post,
-lets anyone open `/auth` from that origin.
+lets anyone open `/auth` from that origin. Never list an origin several apps
+share, such as an organisation's `https://<org>.github.io`: an origin cannot
+tell paths apart. A native app that opens `/auth` in a system browser sheet
+sends no referrer, so it is shown by its declared name or its id; to have such
+an app named, use OAuth2 (`/oauth2-authorize` names a catalogued client).
 
 `partnerApps` (optional, same entry shape) names requesting apps too, on
 `/oauth2-authorize` and on `/auth` under the same `origins` rule; the first
