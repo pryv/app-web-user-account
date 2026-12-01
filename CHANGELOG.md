@@ -24,6 +24,11 @@
 
 ### Changed
 
+- **Account sections on small screens:** below the `lg` breakpoint the row of tabs that scrolled sideways is
+  replaced by a menu button that names the current section (hamburger icon) and opens the list of sections; it
+  closes when a section is chosen, on Escape and on a press outside. From `lg` the vertical list is unchanged.
+- **Form fields use 16px text on touch screens** (`pointer: coarse`), so iOS Safari no longer zooms the page in
+  when a field takes focus and leaves it cut on both sides.
 - **The `/auth` sign-in prompt** carries the app's icon (catalog or declared logo), like the OAuth2 one; its text
   is unchanged. With no `requestingAppId` at all, the consent heading reads "the requesting app" instead of
   being empty.

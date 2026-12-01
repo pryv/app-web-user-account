@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, within, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 /**
@@ -87,5 +87,56 @@ describe("[ALNV] account nav through useAccountTabs", () => {
   it("[ALN3] the page renders beside the nav, in the content column", () => {
     renderAt("/account/second");
     expect(within(screen.getByTestId("account-content")).getByText("second page")).toBeTruthy();
+  });
+});
+
+/**
+ * [ALMN] Below lg the sections sit behind a menu button that names the
+ * current section; the list opens and closes on it, and closes on Escape, on
+ * a press outside and when a section is chosen. (The lg breakpoint itself is
+ * CSS: jsdom applies no media query, so the classes are asserted.)
+ */
+describe("[ALMN] account sections menu on small screens", () => {
+  function nav() {
+    return screen.getByRole("navigation", { name: "Account sections" });
+  }
+  function button() {
+    return screen.getByTestId("account-menu-button");
+  }
+
+  it("[ALM1] starts closed, names the current section, and toggles open and closed", () => {
+    renderAt("/account/second");
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(button().getAttribute("aria-controls")).toBe(nav().id);
+    expect(button().textContent).toContain("Second tab");
+    expect(nav().className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(nav().className).toContain("lg:flex");
+    fireEvent.click(button());
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+    expect(nav().className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.click(button());
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("[ALM2] Escape and a press outside close it", () => {
+    renderAt("/account/second");
+    fireEvent.click(button());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button());
+    fireEvent.pointerDown(screen.getByTestId("account-content"));
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button());
+    fireEvent.pointerDown(within(nav()).getAllByRole("link")[0]);
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("[ALM3] choosing a section closes it and the button names the new section", () => {
+    renderAt("/account/second");
+    fireEvent.click(button());
+    fireEvent.click(within(nav()).getByText("Third tab"));
+    expect(screen.getByText("third page")).toBeTruthy();
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(button().textContent).toContain("Third tab");
   });
 });

@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LogOut } from "lucide-react";
-import { useEffect } from "react";
+import { LogOut, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { syncLocaleFromAccount } from "../../i18n";
 import { useSession } from "../../lib/useSession";
@@ -22,6 +22,31 @@ export default function AccountLayout() {
   const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const tabs = useAccountTabs();
+  // Below lg the sections sit behind a menu button; from lg they are always shown.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // A section was chosen (or the page changed): close the menu.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // While open: Escape or a press outside the menu closes it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    function onPointer(e: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menuOpen]);
 
   // Adopt the account's language once per session, whichever account page
   // the user lands on (a `?lang=` on the link still wins).
@@ -75,29 +100,50 @@ export default function AccountLayout() {
           <LogOut size={14} aria-hidden /> {t("account.signOut")}
         </button>
       </div>
-      {/* Below lg: one row of tabs that scrolls sideways (never wraps). From lg:
-          the nav is a vertical list in the left column, the page beside it. */}
+      {/* Below lg: a menu button naming the current section opens the list of
+          sections. From lg: the nav is a vertical list in the left column, the
+          page beside it. */}
       <div className="lg:grid lg:grid-cols-[var(--layout-nav-width)_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <nav
-          aria-label={t("account.navAriaLabel")}
-          className="-mx-4 mb-6 flex overflow-x-auto whitespace-nowrap border-b border-divider px-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:whitespace-normal lg:border-b-0 lg:border-l lg:px-0"
-        >
-          {tabs.map((tab) => (
-            <NavLink
-              key={tab.path}
-              to={`/account/${tab.path}${search}`}
-              className={({ isActive }) =>
-                `-mb-px shrink-0 border-b-2 px-3 py-2 text-sm transition-colors lg:mb-0 lg:-ml-px lg:border-b-0 lg:border-l-2 ${
-                  isActive
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted hover:text-ink"
-                }`
-              }
-            >
-              {t(tab.label, { defaultValue: tab.label })}
-            </NavLink>
-          ))}
-        </nav>
+        <div ref={menuRef} className="mb-6">
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="account-sections"
+            onClick={() => setMenuOpen((o) => !o)}
+            data-testid="account-menu-button"
+            className="flex w-full items-center gap-2 rounded border border-divider bg-card px-3 py-2 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+          >
+            {menuOpen ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
+            <span className="min-w-0 flex-1 truncate">
+              <span className="sr-only">{t("account.navAriaLabel")}: </span>
+              {(() => {
+                const current = tabs.find((tab) => pathname.startsWith(`/account/${tab.path}`));
+                return current ? t(current.label, { defaultValue: current.label }) : t("account.title");
+              })()}
+            </span>
+          </button>
+          <nav
+            id="account-sections"
+            aria-label={t("account.navAriaLabel")}
+            className={`${menuOpen ? "flex" : "hidden"} mt-2 flex-col rounded border border-divider bg-card py-1 lg:mt-0 lg:flex lg:rounded-none lg:border-0 lg:border-l lg:bg-transparent lg:py-0`}
+          >
+            {tabs.map((tab) => (
+              <NavLink
+                key={tab.path}
+                to={`/account/${tab.path}${search}`}
+                className={({ isActive }) =>
+                  `border-l-2 px-3 py-3 text-sm transition-colors lg:-ml-px lg:py-2 ${
+                    isActive
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted hover:text-ink"
+                  }`
+                }
+              >
+                {t(tab.label, { defaultValue: tab.label })}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
         <div className="min-w-0" data-testid="account-content">
           <ReturnNotice outcome={signInReturnOutcome(state)} stayKey="signin.returnNotAllowed" />
           <Outlet />

@@ -127,6 +127,18 @@
   --layout-nav-width: 15rem;
 }
 
+/* iOS Safari zooms the page in when a form field whose text is under 16px
+   takes focus, and stays zoomed: the page then looks cut on both sides. On
+   touch screens form fields use 16px. Outside any layer, so it wins over the
+   `text-sm` utility on the fields. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
