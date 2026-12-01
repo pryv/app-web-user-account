@@ -19,8 +19,8 @@
  * catalogued id. So the access-request page shows an entry's name and icon
  * only when the entry lists `origins` and the user's browser arrived from one
  * of them (`lib/arrivalOrigin.ts`); otherwise the request is shown as any
- * uncatalogued one. The OAuth2 and CMC pages, where the client is bound to
- * its redirect, name a catalogued app whether or not it lists origins.
+ * uncatalogued one. The OAuth2 page, where the client is bound to its
+ * redirect, names a catalogued app whether or not it lists origins.
  *
  * **Never blocks consent.** Every failure path (no URL configured, network
  * error, timeout, oversized or malformed file) resolves to an empty catalog, so
@@ -33,8 +33,8 @@
  *     partnerApps?: [ same entry shape ] }
  * (`origins`: grammar in `lib/arrivalOrigin.ts`, at most 32, an invalid item
  * dropped on its own.)
- * `apps` and `partnerApps` both name requesting apps, on every consent page;
- * the first entry of an id wins, so an id listed in both keeps its `apps`
+ * `apps` and `partnerApps` both name requesting apps (on `/auth` under the
+ * `origins` rule above); the first entry of an id wins, so an id listed in both keeps its `apps`
  * entry.
  */
 

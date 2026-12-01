@@ -79,6 +79,7 @@ describe("[RQUY] useRequesterIdentity", () => {
     apps: [
       { id: "diary-app", name: "Diary Pro", icon: { type: "emoji", value: "📓" }, origins: ["https://diary.test"] },
       { id: "notes-app", name: "Notes Plus", icon: { type: "emoji", value: "🗒" } },
+      { id: "bridge-app", name: "Bridge", origins: ["https://*.bridges.test"] },
     ],
   };
   const DECLARED = {
@@ -147,6 +148,55 @@ describe("[RQUY] useRequesterIdentity", () => {
     expect(console.info).toHaveBeenCalledWith(
       '[appCatalog] "diary-app" is listed but not shown by name: arrival origin not confirmed',
     );
+  });
+
+  it("[ARVF] a wildcard entry: any host under the base is vouched, the base and look-alikes are not", async () => {
+    recordArrival("k-deep", "https://a.b.bridges.test/start");
+    expect(await settled({ key: "k-deep", requestingAppId: "bridge-app" })).toMatchObject({
+      source: "catalog",
+      name: "Bridge",
+    });
+    cleanup();
+    for (const [key, referrer] of [
+      ["k-base", "https://bridges.test/"],
+      ["k-look", "https://evil-bridges.test/"],
+      ["k-http", "http://a.bridges.test/"],
+    ]) {
+      recordArrival(key, referrer);
+      expect(await settled({ key, requestingAppId: "bridge-app" })).toMatchObject({ source: "id", name: "bridge-app" });
+      cleanup();
+    }
+  });
+
+  it("[ARVH] a poll state without `key`: the key at the end of the poll URL is read", async () => {
+    recordArrival("k1", "https://diary.test/");
+    _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
+    const { result } = renderHook(() =>
+      useRequesterIdentity({ requestingAppId: "diary-app" }, SVC, "https://core.test/reg/access/k1"),
+    );
+    await waitFor(() => expect(result.current).toMatchObject({ source: "catalog", name: "Diary Pro" }));
+    cleanup();
+    // The poll state's own key wins over the poll URL's.
+    recordArrival("k2", "https://evil.test/");
+    expect(
+      await settled({ key: "k2", requestingAppId: "diary-app" }),
+    ).toMatchObject({ source: "id" });
+  });
+
+  it("[ARVB] the integrator notice is logged once per request and app, not on every recompute", async () => {
+    recordArrival("k-log", "https://evil.test/");
+    _setDeployedSettingsForTest({ appCatalogUrl: CATALOG_URL });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(CATALOG_FILE))));
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { result, rerender } = renderHook(({ display }) =>
+      useRequesterIdentity({ key: "k-log", requestingAppId: "diary-app", requesterDisplay: display }, SVC), {
+      initialProps: { display: { name: "One" } as unknown },
+    });
+    await waitFor(() => expect(result.current.name).toBe("One"));
+    rerender({ display: { name: "Two" } });
+    await waitFor(() => expect(result.current.name).toBe("Two"));
+    expect(info.mock.calls.filter(([m]) => String(m).includes('"diary-app" is listed'))).toHaveLength(1);
   });
 
   it("[ARVC] an entry without origins: the raw id, whatever the referrer; the purpose as on the id tier", async () => {

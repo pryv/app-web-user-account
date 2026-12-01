@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { arrivalOriginOf, originAllowed, originPattern, recordArrival, resetArrivals } from "./arrivalOrigin";
+import {
+  arrivalOriginOf,
+  keyFromPollUrl,
+  originAllowed,
+  originPattern,
+  recordArrival,
+  requestKeyOf,
+  resetArrivals,
+} from "./arrivalOrigin";
 import { asOrigins } from "./appCatalog";
 
 /** Make `document.referrer` read `value` (jsdom has no way to set it otherwise). */
@@ -69,6 +77,21 @@ describe("[ARVE] the arrival origin of an access request", () => {
   });
 });
 
+describe("[ARVH] the request key: the poll state's, else the poll URL's", () => {
+  it("reads the last segment after `access/`, decoded; nothing else", () => {
+    expect(keyFromPollUrl("https://core.test/reg/access/k1")).toBe("k1");
+    expect(keyFromPollUrl("https://reg.test/access/a%2Bb")).toBe("a+b");
+    expect(keyFromPollUrl("https://core.test/reg/access/")).toBeNull();
+    expect(keyFromPollUrl("https://core.test/reg/other/k1")).toBeNull();
+    expect(keyFromPollUrl("https://core.test/reg/access/%E0%A4")).toBeNull();
+    expect(keyFromPollUrl("not a url")).toBeNull();
+    expect(keyFromPollUrl(null)).toBeNull();
+    expect(requestKeyOf({ key: "from-state" }, "https://core.test/reg/access/k1")).toBe("from-state");
+    expect(requestKeyOf({}, "https://core.test/reg/access/k1")).toBe("k1");
+    expect(requestKeyOf(null, null)).toBeNull();
+  });
+});
+
 describe("[ARVF] catalog origins: grammar and match", () => {
   it("normalises exact origins and wildcards, refuses the rest", () => {
     expect(originPattern("https://App.Example.com")).toBe("https://app.example.com");
@@ -76,9 +99,17 @@ describe("[ARVF] catalog origins: grammar and match", () => {
     expect(originPattern("https://app.example.com:443")).toBe("https://app.example.com");
     expect(originPattern("https://app.example.com:8443")).toBe("https://app.example.com:8443");
     expect(originPattern("http://localhost:5173")).toBe("http://localhost:5173");
+    // Plain http: loopback hosts only.
+    expect(originPattern("http://app.localhost:8080")).toBe("http://app.localhost:8080");
+    expect(originPattern("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000");
+    expect(originPattern("http://[::1]:3000")).toBe("http://[::1]:3000");
     expect(originPattern("https://*.Example.com")).toBe("https://*.example.com");
     expect(originPattern("https://*.example.com:8443")).toBe("https://*.example.com:8443");
     for (const bad of [
+      "http://app.example.com",
+      "http://10.0.0.1:8080",
+      "http://localhost.evil.test",
+      "https://.example.com",
       "https://app.example.com/path",
       "https://app.example.com?x=1",
       "https://app.example.com#x",
@@ -116,6 +147,9 @@ describe("[ARVF] catalog origins: grammar and match", () => {
     expect(originAllowed("https://app.example.com.evil.net", patterns)).toBe(false);
     expect(originAllowed("https://evil-example.com", asOrigins(["https://*.example.com"]) ?? [])).toBe(false);
     expect(originAllowed("http://localhost:5173", patterns)).toBe(true);
+    // An empty label above the base never matches.
+    expect(originAllowed("https://.bridges.test", patterns)).toBe(false);
+    expect(originAllowed("https://a..bridges.test", patterns)).toBe(false);
     expect(originAllowed("", patterns)).toBe(false);
     expect(originAllowed(null, patterns)).toBe(false);
   });

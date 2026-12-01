@@ -301,6 +301,14 @@ describe("[RQUR] /auth names the app: catalog, declared, id", () => {
     expect(p.textContent).toContain("Sign in to grant access to diary-app.");
   });
 
+  it("[ARVH] a poll state without `key` (a core that sends none): the poll URL's key is recorded and read", async () => {
+    arriveFrom("https://diary.test/");
+    open(state({ requestingAppId: "diary-app" }));
+    const p = await prompt();
+    await waitFor(() => expect(p.textContent).toContain("Sign in to grant access to Diary Pro."));
+    expect(sessionStorage.getItem("arrival:k1")).toBe("https://diary.test");
+  });
+
   it("[ARVE] the link's key is recorded at the first render, before the request is loaded", async () => {
     // Left before the poll state arrived (a sign-in through another site).
     arriveFrom("https://diary.test/");

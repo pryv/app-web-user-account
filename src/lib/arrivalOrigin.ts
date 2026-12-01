@@ -14,11 +14,14 @@
  * never overwritten: a sign-in through another site, or any full-page hop,
  * comes back to the same tab with another referrer. No referrer, an
  * unreadable one or this app's own origin count as "no origin": nothing is
- * vouched then (fail closed).
+ * vouched then (fail closed). Records are never removed: they last as long as
+ * the tab, one short string per request opened in it.
  *
  * Origin entries (`origins` of a catalog entry, at most {@link MAX_ORIGINS}):
- * - `https://host[:port]` (or `http://`, for local development): that origin
- *   exactly; no path, query, fragment or user information;
+ * - `https://host[:port]`, or `http://` on a loopback host only (`localhost`,
+ *   `*.localhost`, `127.0.0.1`, `[::1]`; local development): that origin
+ *   exactly; no path, query, fragment or user information. A plain-http
+ *   origin elsewhere could be impersonated by anyone on the network path;
  * - `https://*.example.com[:port]`: every host under `example.com`, at any
  *   depth, https only; never `example.com` itself, never a base with a single
  *   label (`https://*.com`), never an IP address. There is no public-suffix
@@ -87,8 +90,49 @@ export function originPattern(raw: unknown): string | null {
     // An origin, not a page: a path, query, fragment or user information is refused.
     const u = httpUrlOrNull(s);
     if (u == null || u.username !== "" || u.password !== "" || u.pathname !== "/" || /[?#]/.test(s)) return null;
+    if (u.protocol === "http:" && !isLoopback(u.hostname)) return null;
+    if (u.hostname.startsWith(".")) return null;
   }
   return trustedOriginEntry(s);
+}
+
+/** `localhost`, `*.localhost`, `127.0.0.1` or `[::1]` (a parsed, lower-case hostname). */
+function isLoopback(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  );
+}
+
+/**
+ * The key of the access request a page shows: the poll state's `key`, else
+ * the one at the end of its poll URL (a core whose poll state carries none).
+ */
+export function requestKeyOf(
+  accessState: { key?: string } | null | undefined,
+  pollUrl: string | null | undefined,
+): string | null {
+  return accessState?.key || keyFromPollUrl(pollUrl);
+}
+
+/**
+ * The access-request key at the end of a poll URL (`…/access/<key>`, as the
+ * core builds it), or null. The key of the request the page really loads,
+ * unlike a link's `key=` parameter.
+ */
+export function keyFromPollUrl(pollUrl: string | null | undefined): string | null {
+  const u = httpUrlOrNull(pollUrl);
+  if (u == null) return null;
+  const segments = u.pathname.split("/");
+  const last = segments.at(-1);
+  if (last == null || last === "" || segments.at(-2) !== "access") return null;
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return null;
+  }
 }
 
 /** Whether `origin` matches one of `patterns` (normalised by {@link originPattern}). */
@@ -102,7 +146,10 @@ export function originAllowed(origin: string | null | undefined, patterns: reado
       const colon = rest.lastIndexOf(":");
       const domain = colon >= 0 ? rest.slice(0, colon) : rest;
       const port = colon >= 0 ? rest.slice(colon + 1) : "";
-      if (u.port === port && u.hostname.endsWith("." + domain)) return true;
+      if (u.port !== port || !u.hostname.endsWith("." + domain)) continue;
+      // Every label above the base present: never an empty one (`.example.com`).
+      const sub = u.hostname.slice(0, -(domain.length + 1));
+      if (sub !== "" && !sub.split(".").includes("")) return true;
     } else if (pattern === u.origin) {
       return true;
     }

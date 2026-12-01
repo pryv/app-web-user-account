@@ -10,13 +10,15 @@
   link to `/auth` sent by anyone showed the curated name and icon of the app it named. The page now records the
   origin of the referrer it was first opened with, once per request key in the tab (a later load of the same
   request, back from a sign-in through another site, keeps it), and names the app from the catalog only when that
-  origin is one of the entry's `origins` (an exact `https://host[:port]`, `http://` for local development, or
-  `https://*.example.com` for any host under that domain; at most 32). Otherwise the request is shown as an
+  origin is one of the entry's `origins` (an exact `https://host[:port]`, `http://` on a loopback host only for
+  local development, or `https://*.example.com` for any host under that domain; at most 32). The request key is
+  the poll state's `key`, or the one at the end of the poll URL when the poll state carries none. Otherwise the
+  request is shown as an
   uncatalogued one: the declared name with its "not verified" note, or the raw id; a declared name that reads as
   the app's own catalog name is refused too, and the declared purpose is shown attributed to the id. No referrer,
   another origin or the account app's own origin are never vouched. Flows a server starts (a link in a mail, a
-  302 from another site) cannot show a catalog name on `/auth`: use OAuth2 there. The OAuth2 and CMC pages are
-  unchanged and still name a catalogued app without `origins`. Works with every core version; no core setting
+  302 from another site) cannot show a catalog name on `/auth`: use OAuth2 there. `/oauth2-authorize` is
+  unchanged and still names a catalogued app without `origins`. Works with every core version; no core setting
   involved (`access.returnOrigins` restricts where a request may send the user back, it does not prove who
   created it). List only origins the app fully controls. Older account apps ignore `origins`, so the catalog can
   be updated first.

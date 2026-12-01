@@ -9,8 +9,8 @@
  * consent. Kept in one module because every consent route (`Auth`,
  * `Oauth2Authorize`, `CmcApprove`) needs the same behaviour.
  *
- * **Who the app is, in order of trust.** On the OAuth2 and CMC pages the
- * operator's catalog names an app by its id, and always wins. An access
+ * **Who the app is, in order of trust.** On the OAuth2 page the operator's
+ * catalog names an app by its id, and always wins. An access
  * request (`/auth`) is not authenticated: anyone can send a catalogued id,
  * and whoever creates the request reads its outcome. So there the catalog
  * names the app only when its entry lists `origins` and the user's browser
@@ -27,7 +27,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAppCatalog, resolveRequestingApp, type AppCatalog, type CatalogIcon } from "./appCatalog";
-import { arrivalOriginOf, originAllowed } from "./arrivalOrigin";
+import { arrivalOriginOf, originAllowed, requestKeyOf } from "./arrivalOrigin";
 import { collidesWithCatalog, parseRequesterDisplay } from "./requesterDisplay";
 import { getStreamLabels, NO_STREAM_LABELS, type StreamLabelResolver } from "./streamLabels";
 
@@ -42,7 +42,7 @@ export interface RequestingAppDisplay {
  *
  * `null` means "the catalog cannot vouch for this id": callers keep showing
  * the raw id, which is the honest rendering. Never returns anything the
- * requesting app itself supplied. Used by the OAuth2 and CMC pages; the
+ * requesting app itself supplied. Used by the OAuth2 page; the
  * access-request page uses {@link useRequesterIdentity}.
  */
 export function useRequestingApp(
@@ -92,6 +92,9 @@ export interface RequesterIdentity {
   purpose: string | null;
 }
 
+/** The (request key, app id) pairs already reported as not vouched: logged once each. */
+const reportedUnvouched = new Set<string>();
+
 /**
  * The identity of a legacy access request (`/auth`), in the order of trust
  * described in the module comment.
@@ -102,16 +105,18 @@ export interface RequesterIdentity {
  * flashes where a catalog name is about to appear, and the collision check
  * always runs on the real catalog.
  *
- * The arrival origin is read for the request's `key`, which the page records
- * (`recordArrival`) before it first renders the identity.
+ * The arrival origin is read for the request's key (`requestKeyOf`: the poll
+ * state's `key`, else the one at the end of `pollUrl`), which the page
+ * records (`recordArrival`) before it first renders the identity.
  */
 export function useRequesterIdentity(
   accessState: { key?: string; requestingAppId?: string; requesterDisplay?: unknown } | null | undefined,
   serviceInfoUrl: string | null,
+  pollUrl: string | null = null,
 ): RequesterIdentity {
   const { t, i18n } = useTranslation();
   const language = i18n.language || "en";
-  const key = accessState?.key || null;
+  const key = requestKeyOf(accessState, pollUrl);
   const appId = accessState?.requestingAppId || null;
   const rawDisplay = accessState?.requesterDisplay;
   // null while the lookup is pending.
@@ -151,7 +156,8 @@ export function useRequesterIdentity(
       // is the vouched text.
       return { source: "catalog", ...curated, appId, purpose: null };
     }
-    if (curated != null) {
+    if (curated != null && !reportedUnvouched.has(key + " " + appId)) {
+      reportedUnvouched.add(key + " " + appId);
       console.info(`[appCatalog] "${appId}" is listed but not shown by name: arrival origin not confirmed`);
     }
     // The declared name never stands alone: it needs the id the note shows.

@@ -53,7 +53,7 @@ import { resolvePollPlatform } from "../lib/pollPlatform";
 import { consentMessage } from "../lib/consentMessage";
 import { MarkdownLite } from "../lib/markdownLite";
 import { useRequesterIdentity, useStreamLabels } from "../lib/useConsentDisplay";
-import { recordArrival } from "../lib/arrivalOrigin";
+import { recordArrival, requestKeyOf } from "../lib/arrivalOrigin";
 import { Delegation } from "../lib/pryvClient";
 import { runFlow, delegationErrorMessage, formatSince } from "../lib/delegation";
 import { isSessionRejected } from "../lib/sessionErrors";
@@ -466,16 +466,17 @@ function AuthFlow({
 
   const flowSvcInfoUrl = svcInfoUrlForFlow;
   // Where this tab arrived from, recorded once per request key before the
-  // identity below first reads it: the link's key from the first render, the
-  // poll state's key (the one read) once loaded. Write-once, so a later load
-  // of the same request (back from a sign-in elsewhere) keeps the first.
+  // identity below first reads it: the link's key and the poll URL's from the
+  // first render, the poll state's (the one read, see requestKeyOf) once
+  // loaded. Write-once, so a later load of the same request (back from a
+  // sign-in elsewhere) keeps the first.
   recordArrival(query.key);
-  recordArrival(accessState?.key);
+  recordArrival(requestKeyOf(accessState, query.pollUrl));
   // Who the app is: the operator's catalog, for a request opened from one of
   // the app's listed origins; else the name the request
   // declared, always shown as its claim (with the raw id and a note); else
   // the raw id (see useRequesterIdentity).
-  const requester = useRequesterIdentity(accessState, flowSvcInfoUrl);
+  const requester = useRequesterIdentity(accessState, flowSvcInfoUrl, query.pollUrl);
   const declared = requester.source === "declared" && requester.appId != null;
   const labelFor = useStreamLabels(flowSvcInfoUrl);
 

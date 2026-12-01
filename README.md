@@ -147,7 +147,7 @@ whoever creates a request reads its outcome by polling its key, whatever
    page that sends no referrer, the account app itself) is shown as an
    uncatalogued one: the tiers below, and the declared name may then not be
    the app's own catalog name either. An entry without `origins` is never
-   named on `/auth` (it still is on the OAuth2 and CMC pages). For a name on
+   named on `/auth` (it still is on `/oauth2-authorize`). For a name on
    flows a server starts (links sent by mail), use OAuth2.
 2. **The name the request declared** (`requesterDisplay`, sent by an
    open-pryv.io core that supports it and has not switched it off with
@@ -755,10 +755,11 @@ is the exception: it is never read from the URL.
 `origins` (optional, at most 32; any more are ignored) lists where the app's
 pages are served. `/auth` names the app only for a request the user's browser
 opened from one of them; without `origins` the entry still names the app on
-`/oauth2-authorize` and the CMC pages, but `/auth` shows the raw id. Each item
-is one of:
-- an exact origin, `https://host[:port]` (`http://` too, for local
-  development): no path, query, fragment or user information;
+`/oauth2-authorize`, but `/auth` shows the raw id. Each item is one of:
+- an exact origin, `https://host[:port]`, or `http://host[:port]` on a
+  loopback host only (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`, for
+  local development; a plain-http origin elsewhere is refused): no path,
+  query, fragment or user information;
 - `https://*.example.com[:port]`: every host under `example.com`, at any
   depth, https only; never `example.com` itself, never a single-label base
   such as `https://*.com`.
@@ -768,9 +769,9 @@ no origins. List only origins the app fully controls: a page there that
 forwards to any URL it is given (an open redirect), or shows links users post,
 lets anyone open `/auth` from that origin.
 
-`partnerApps` (optional, same entry shape) names requesting apps too, on every
-consent page (`/auth`, `/oauth2-authorize`, the CMC pages); the first entry of
-an id wins, so an id listed in both keeps its `apps` entry.
+`partnerApps` (optional, same entry shape) names requesting apps too, on
+`/oauth2-authorize` and on `/auth` under the same `origins` rule; the first
+entry of an id wins, so an id listed in both keeps its `apps` entry.
 
 `icon.type` is `emoji`, `url` (absolute http(s)) or `base64` (a PNG, JPEG, GIF
 or WebP data URL; no SVG); an invalid icon is ignored and the entry kept. A
