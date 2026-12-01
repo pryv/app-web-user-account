@@ -166,11 +166,18 @@ export async function loadAccessState(pollUrl: string): Promise<AccessState> {
 /** What the register answered to an ACCEPTED / REFUSED post. The body
  * matters when the server checked the grant and refused it: it carries the
  * reason, and which of `invalid-consent-grant` (the grant is wrong) or
- * `consent-check-unavailable` (the server could not check) it was. */
+ * `consent-check-unavailable` (the server could not check) it was; an
+ * `unknown-access-key` means the request expired or the core lost it.
+ *
+ * `message` (the core's own wording) and `offending` (the permissions an
+ * `invalid-consent-grant` objected to) are kept for diagnostics only: logged,
+ * never rendered as markup. */
 export interface AccessStateUpdateResult {
   status: number;
   errorId?: string;
   reason?: string;
+  message?: string;
+  offending?: Permission[];
 }
 
 /**
@@ -189,8 +196,16 @@ export async function updateAccessState(
   });
   if (res.ok) return { status: res.status };
   try {
-    const body = (await res.json()) as { error?: { id?: string; data?: { reason?: string } } };
-    return { status: res.status, errorId: body?.error?.id, reason: body?.error?.data?.reason };
+    const body = (await res.json()) as {
+      error?: { id?: unknown; message?: unknown; data?: { reason?: unknown; offending?: unknown } };
+    };
+    const error = body?.error;
+    const result: AccessStateUpdateResult = { status: res.status };
+    if (typeof error?.id === "string") result.errorId = error.id;
+    if (typeof error?.data?.reason === "string") result.reason = error.data.reason;
+    if (typeof error?.message === "string") result.message = error.message;
+    if (Array.isArray(error?.data?.offending)) result.offending = error.data.offending as Permission[];
+    return result;
   } catch {
     // A non-JSON error body tells us nothing more than the status did.
     return { status: res.status };

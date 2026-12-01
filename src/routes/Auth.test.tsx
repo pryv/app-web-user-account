@@ -483,6 +483,92 @@ describe("[AUCP] /auth consent panel", () => {
     expect(flow.closeOrRedirect).not.toHaveBeenCalled();
   });
 
+  it("[AUUV] a second Accept after a refusal updates the access under the id the core gave it", async () => {
+    // The core versions an updated access (`<base>:<serial>`) and answers 409
+    // to an update naming any other id, as it does.
+    let current = "acc-old";
+    let serial = 0;
+    flow.updateAppAccess.mockImplementation(async (_endpoint: string, _token: string, id: string) => {
+      if (id !== current) throw new Error("update access failed (409): stale-resource");
+      serial += 1;
+      current = "acc-old:" + serial;
+      return { id: current, token: "old-token", type: "app", permissions: OFFER };
+    });
+    await renderWithMismatch();
+    flow.updateAccessState
+      .mockResolvedValueOnce({ status: 400, errorId: "invalid-consent-grant", reason: "mandatory-refused" })
+      .mockResolvedValueOnce({ status: 200 });
+
+    screen.getByRole("button", { name: /accept/i }).click();
+    expect(await screen.findByText(/permissions this app requires were not granted/i)).toBeTruthy();
+
+    screen.getByRole("button", { name: /accept/i }).click();
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+    expect(flow.updateAppAccess.mock.calls.map((c) => c[2])).toEqual(["acc-old", "acc-old:1"]);
+    expect(flow.updateAccessState).toHaveBeenCalledTimes(2);
+    expect(flow.updateAccessState.mock.calls[1][1].token).toBe("old-token");
+    expect(screen.queryByText(/409/)).toBeNull();
+    expect(flow.deleteAppAccess).not.toHaveBeenCalled();
+  });
+
+  it("[AUUX] a second Accept after a refusal on the replace path creates afresh, without deleting the old access twice", async () => {
+    await renderWithMismatch({ token: "app-chosen-token" });
+    flow.createAppAccess
+      .mockResolvedValueOnce({ id: "acc-new-1", token: "app-chosen-token" })
+      .mockResolvedValueOnce({ id: "acc-new-2", token: "app-chosen-token" });
+    flow.updateAccessState
+      .mockResolvedValueOnce({ status: 400, errorId: "invalid-consent-grant", reason: "mandatory-refused" })
+      .mockResolvedValueOnce({ status: 200 });
+
+    screen.getByRole("button", { name: /accept/i }).click();
+    expect(await screen.findByText(/permissions this app requires were not granted/i)).toBeTruthy();
+    screen.getByRole("button", { name: /accept/i }).click();
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+
+    // The old access once, then the refused fresh one; never the old one again.
+    expect(flow.deleteAppAccess.mock.calls.map((c) => c[2])).toEqual(["acc-old", "acc-new-1"]);
+    expect(flow.createAppAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("[AUEX] a request the core no longer knows is reported as expired, not as a mismatch", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await renderAndSignIn(stateWithConsent());
+    flow.updateAccessState.mockResolvedValue({
+      status: 400,
+      errorId: "unknown-access-key",
+      message: "Unknown or expired access key",
+    });
+
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    expect(await screen.findByText("This request has expired. Start again from the app.")).toBeTruthy();
+    expect(screen.queryByText(/does not match what this app requested/i)).toBeNull();
+    // The minted access is still taken back out.
+    expect(flow.deleteAppAccess.mock.calls[0][2]).toBe("acc-new");
+    // The core's own wording goes to the console, as text.
+    const logged = warn.mock.calls.flat();
+    warn.mockRestore();
+    expect(logged.some((a) => typeof a === "string" && a.includes("Unknown or expired access key"))).toBe(true);
+  });
+
+  it("[AUGN] any other refusal is generic and names the status and the error id, never the core's text", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await renderAndSignIn(stateWithConsent());
+    flow.updateAccessState.mockResolvedValue({
+      status: 500,
+      errorId: "unexpected-error",
+      message: "<b>internal</b> failure",
+    });
+
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    expect(await screen.findByText(/could not be handed over to this app.*\(HTTP 500 · unexpected-error\)/)).toBeTruthy();
+    expect(screen.queryByText(/does not match what this app requested/i)).toBeNull();
+    expect(document.body.textContent).not.toContain("internal");
+    expect(document.querySelector("b")).toBeNull();
+    warn.mockRestore();
+  });
+
   it("[AUC4] without a consent form the list stays all-or-nothing", async () => {
     await renderAndSignIn({
       status: "NEED_SIGNIN",

@@ -114,12 +114,17 @@ import {
   type AppAccess,
   type AppCheck,
 } from "../lib/accessFlow";
+import {
+  consentRefusalText,
+  refusalLogLine,
+  CONSENT_CHECK_UNAVAILABLE,
+  EXTERNAL_ID_CHECK_UNAVAILABLE,
+} from "../lib/consentRefusal";
 
 const APP_ID = ACCOUNT_APP_ID;
 
-/** The register's answers to ACCEPTED on a forced external-id request. */
+/** The register's answer to ACCEPTED on a forced external-id request held by another account. */
 const EXTERNAL_ID_MISMATCH = "external-id-mismatch";
-const EXTERNAL_ID_CHECK_UNAVAILABLE = "external-id-check-unavailable";
 
 /**
  * Whether a diverged access is updated in place (keeping its id, its token
@@ -1216,7 +1221,7 @@ function AuthFlow({
     if (externalIdDeclined) accepted.externalIdDeclined = true;
     let result = await updateAccessState(query.pollUrl, accepted);
     const unavailable = result.errorId;
-    if (unavailable === "consent-check-unavailable" || unavailable === EXTERNAL_ID_CHECK_UNAVAILABLE) {
+    if (unavailable === CONSENT_CHECK_UNAVAILABLE || unavailable === EXTERNAL_ID_CHECK_UNAVAILABLE) {
       // The server could not verify the grant (or, in forced mode, who holds
       // the external id), which says nothing about the access. Give it one
       // more chance before treating this as a failure.
@@ -1319,24 +1324,15 @@ function AuthFlow({
     setInviteDecisions([]);
   }
 
-  /** What to tell the user when the register refused the grant. */
+  /**
+   * What to tell the user when the register refused the grant (see
+   * `consentRefusalText`). The core's own message goes to the console, as
+   * text, never to the page.
+   */
   function consentRefusalMessage(result: AccessStateUpdateResult): string {
-    if (result.errorId === "consent-check-unavailable" || result.errorId === EXTERNAL_ID_CHECK_UNAVAILABLE) {
-      return t("consent.refusalUnverified");
-    }
-    if (result.errorId === "too-many-attempts") {
-      return t("externalId.refusalTooManyAttempts");
-    }
-    switch (result.reason) {
-      case "mandatory-refused":
-        return t("consent.refusalMandatory");
-      case "choice-not-allowed":
-        return t("consent.refusalChoiceNotAllowed");
-      case "empty-grant":
-        return t("consent.refusalEmptyGrant");
-      default:
-        return t("consent.refusalMismatch");
-    }
+    console.warn(refusalLogLine(result));
+    const text = consentRefusalText(result);
+    return t(text.key, text.values);
   }
 
   /**
@@ -1568,9 +1564,19 @@ function AuthFlow({
           // Mirror the request: no expireAfter means no expiry.
           ...(accessState.expireAfter != null ? { expireAfter: accessState.expireAfter } : { expires: null }),
         });
+        // The core versions an updated access: its id is now `<base>:<serial>`
+        // and the previous one is stale (409 on another update). A second
+        // Accept after a refusal must update the access as it now is. Fields
+        // the answer leaves out (a token not shown) are kept from before.
+        const updated: AppAccess = { ...mismatching, ...access };
+        access = updated;
+        setCheck((prev) => (prev != null ? { ...prev, mismatchingAccess: updated } : prev));
       } else {
         if (mismatching != null) {
           await deleteAppAccess(apiEndpoint, personalToken, mismatching.id);
+          // Gone: a second Accept after a refusal creates afresh instead of
+          // deleting it again.
+          setCheck((prev) => (prev != null ? { ...prev, mismatchingAccess: null } : prev));
         }
         access = await createAppAccess(apiEndpoint, personalToken, {
           permissions,

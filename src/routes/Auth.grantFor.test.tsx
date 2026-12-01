@@ -242,7 +242,7 @@ describe("[AGF] /auth: grant for a controlled account", () => {
   }
 
   it("[AGF8] (guard) a fresh access the register refuses is removed from the controlled account with the delegate token", async () => {
-    flow.updateAccessState.mockResolvedValue({ status: 400, errorId: "invalid-parameters-format", reason: "mandatory-refused" });
+    flow.updateAccessState.mockResolvedValue({ status: 400, errorId: "invalid-consent-grant", reason: "mandatory-refused" });
     await reachConsentForKid();
     await screen.findByText(/Some permissions this app requires were not granted/);
     expect(flow.deleteAppAccess).toHaveBeenCalledWith("https://kid-a.core.test/", PAT, "acc-kid");
