@@ -143,7 +143,12 @@ page therefore names the app in this order of trust:
    `<requestingAppId>`" (`consent.declaredNote`). It is never shown alone, never
    while the catalog lookup is still running (at most its 4 s timeout), and
    never when it reads as the catalog name of another app: the raw id is shown
-   instead. A name holding invisible or format characters is not shown either.
+   instead. A name holding invisible or format characters (variation selectors
+   included; zero-width joiner and non-joiner too, at the cost of some Persian
+   and Indic spellings and of emoji ZWJ sequences), or no letter or digit, is
+   not shown either. Names are capped at 64 UTF-16 code units of their NFC,
+   trimmed form (most characters count for one, emoji for two), as the core
+   counts them.
 3. **The raw `requestingAppId`**, as on an older core.
 
 The comparison with catalog names ignores case, width, accents, spacing,
@@ -154,7 +159,7 @@ control. When the catalog cannot be read (unreachable, timed out), the
 comparison cannot run and every declared name is shown, always as not
 verified.
 
-A declared **purpose** (one line, at most 140 characters) is shown as plain
+A declared **purpose** (one line, at most 140 UTF-16 code units) is shown as plain
 text, never as a link, in a fixed frame naming who says it: "{{app}} says:
 “...”" (`consent.declaredPurpose`), under the sign-in prompt and on the
 consent panel. It is not shown for a catalogued app: anyone can send a
