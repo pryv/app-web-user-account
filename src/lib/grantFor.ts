@@ -115,7 +115,7 @@ export function offersCreation(actAs: ActAs | null, managedOnly: boolean, acting
 }
 
 /** Why no managed account can be used, when the app asked for one. */
-export type ManagedUnavailableCause = "delegation-off" | "info-unreadable" | "list-failed" | "none";
+export type ManagedUnavailableCause = "delegation-off" | "info-unreadable" | "list-failed" | "none" | "delegate-session";
 
 /** What follows the sign-in: see `grantStep`. */
 export type GrantStep =
@@ -134,6 +134,11 @@ export type GrantStep =
  *   listed (or were not, because nothing is offered).
  * - `acting`: the session acts for another account (`preferred`, when the
  *   pages were acting for it).
+ * - `delegateSession`: the session the step would use to list, open or
+ *   create accounts is itself a delegate token (the core's `access-info`
+ *   says so). Cores from 2.0.0-rc.98 refuse it `getToken` and `createAccount`
+ *   (`delegation-chain-not-allowed`): the step then grants for the signed-in
+ *   account, and with `managedOnly` answers `unavailable` (`delegate-session`).
  *
  * Without `managedOnly` (the step as before): shown when the user controls an
  * active account, or when the app named `actAs` (for the creation offer, even
@@ -154,11 +159,15 @@ export function grantStep(input: {
   managedOnly: boolean;
   acting: boolean;
   preferred?: string | null;
+  delegateSession?: boolean;
 }): GrantStep {
-  const { offers, listed, selfUsername, actAs, managedOnly, acting, preferred } = input;
+  const { offers, listed, selfUsername, actAs, managedOnly, acting, preferred, delegateSession } = input;
   if (offers !== true) {
     if (!managedOnly) return { kind: "consent" };
     return { kind: "unavailable", cause: offers == null ? "info-unreadable" : "delegation-off" };
+  }
+  if (delegateSession === true) {
+    return managedOnly ? { kind: "unavailable", cause: "delegate-session" } : { kind: "consent" };
   }
   const creation = offersCreation(actAs, managedOnly, acting);
   if (listed == null && !creation) return managedOnly ? { kind: "unavailable", cause: "list-failed" } : { kind: "consent" };

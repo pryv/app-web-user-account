@@ -4,6 +4,19 @@
 
 ### Fixed
 
+- **A session acting for an account no longer offers what a delegate token cannot do.** From open-pryv.io
+  2.0.0-rc.98 a delegate token (the session "Open" starts on a managed account) does not act as a delegate of the
+  accounts that account manages: the core answers `403 delegation-chain-not-allowed` to accepting an invite,
+  creating a managed account and getting a token for a managed account. While acting (the local "act as" record,
+  or the core's `access-info` reporting a delegate token), the delegation page no longer shows the creation form,
+  the Accept buttons or the Open buttons, and says why (new texts `delegation.actingNoCreate`,
+  `delegation.actingNoManage`); refusing an invite, dismissing a stale row and inviting a delegate stay. In `/auth`,
+  a session that is itself a delegate token is not offered the accounts it manages: the access is for the
+  signed-in account, and an app that asked for a managed account only gets the "cannot be used" screen with the new
+  cause `delegate-session` (text `consent.managedUnavailableDelegateSession`). The error id is shown as a clear
+  message wherever a delegation error is (new text `delegation.errChainNotAllowed`). Signed in directly, nothing
+  changes.
+
 - **`/auth` says why the register refused an accepted access, instead of always "does not match what this app
   requested".** That text is now used only for an `invalid-consent-grant` (with its reason, as before). A request
   the core no longer knows (`unknown-access-key`: expired, or lost to a core restart, since pending requests live in

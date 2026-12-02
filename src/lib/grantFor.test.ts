@@ -178,4 +178,16 @@ describe("[GFM] who is this access for: an account the user manages only", () =>
     expect(grantStep({ ...off, listed: [] })).toMatchObject({ kind: "choose", targets: [{ username: "parent", self: true }] });
     expect(grantStep({ ...off, listed: null })).toMatchObject({ kind: "choose", listFailed: true, createOpen: false });
   });
+
+  it("[GFM7] a delegate token as the session: no account it manages is offered, nothing created from it", () => {
+    // Cores from 2.0.0-rc.98 refuse such a session getToken and createAccount.
+    expect(grantStep({ ...base, delegateSession: true })).toEqual({ kind: "unavailable", cause: "delegate-session" });
+    expect(grantStep({ ...base, actAs: "kiddo", delegateSession: true })).toEqual({ kind: "unavailable", cause: "delegate-session" });
+    const off = { ...base, managedOnly: false };
+    expect(grantStep({ ...off, delegateSession: true })).toEqual({ kind: "consent" });
+    expect(grantStep({ ...off, actAs: "kiddo", delegateSession: true })).toEqual({ kind: "consent" });
+    // Platform causes come first, and `false` is the step as before.
+    expect(grantStep({ ...base, offers: false, delegateSession: true })).toEqual({ kind: "unavailable", cause: "delegation-off" });
+    expect(grantStep({ ...base, delegateSession: false })).toEqual(grantStep(base));
+  });
 });
