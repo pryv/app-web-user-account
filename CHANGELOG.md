@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.42.0 - 2026-12-02
+
+`/auth` says why the register refused an accepted access (an expired request, or the HTTP status and error id),
+and a second Accept after a refused one works when the existing access was updated in place.
+
 ### Fixed
 
 - **`/auth` says why the register refused an accepted access, instead of always "does not match what this app
