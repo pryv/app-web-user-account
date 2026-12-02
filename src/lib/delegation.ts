@@ -53,6 +53,30 @@ export function isDelegateSession(acting: boolean, accessInfo: unknown): boolean
 }
 
 /**
+ * An invite refused because one side holds as many pending invites as it may
+ * (429, `data.side`: `received` for the invited account, `sent` for the account
+ * inviting, with `data.limit`). Core 2.0.0-rc.99 or later; not yet in
+ * `@pryv/delegation`'s catalogue as installed.
+ */
+export const TOO_MANY_PENDING_INVITES_ID = "delegation-too-many-pending-invites";
+
+/**
+ * A managed-account creation refused because this account created as many
+ * accounts today as it may (429 with `Retry-After`, `data: { limit,
+ * retryAfterSeconds }`). Core 2.0.0-rc.99 or later.
+ */
+export const TOO_MANY_ACCOUNTS_CREATED_ID = "delegation-too-many-accounts-created";
+
+/**
+ * A managed-account creation refused for a missing or wrong invitation token,
+ * on a platform where registration needs one (400). Core 2.0.0-rc.99 or later.
+ */
+export const INVITATION_TOKEN_INVALID_ID = "invitationToken-invalid";
+
+/** A managed-account creation whose email another account holds (409, `data: { email }`). */
+export const ITEM_ALREADY_EXISTS_ID = "item-already-exists";
+
+/**
  * The account-owner warning, shown whenever someone is about to hand another
  * account full control (accepting an invite, or creating a managed account).
  *
@@ -123,6 +147,31 @@ export function delegationErrorMessage(err: unknown): string {
       return i18n.t("delegation.errInvalidKeepList");
     case CHAIN_NOT_ALLOWED_ID:
       return i18n.t("delegation.errChainNotAllowed");
+    case TOO_MANY_PENDING_INVITES_ID: {
+      const data = delegationErrorData(err);
+      if (field(data, "side") === "sent") {
+        const limit = field(data, "limit");
+        return typeof limit === "number"
+          ? i18n.t("delegation.errTooManyInvitesSentLimit", { limit })
+          : i18n.t("delegation.errTooManyInvitesSent");
+      }
+      return i18n.t("delegation.errTooManyInvitesReceived");
+    }
+    case TOO_MANY_ACCOUNTS_CREATED_ID: {
+      const data = delegationErrorData(err);
+      const limit = field(data, "limit");
+      const retry = field(data, "retryAfterSeconds");
+      if (typeof limit === "number" && typeof retry === "number") {
+        return i18n.t("delegation.errTooManyAccountsCreatedRetry", { limit, when: retryIn(retry) });
+      }
+      return i18n.t("delegation.errTooManyAccountsCreated");
+    }
+    case INVITATION_TOKEN_INVALID_ID:
+      return i18n.t("delegation.errInvitationTokenInvalid");
+    case ITEM_ALREADY_EXISTS_ID:
+      // Only the email is answered this way (a taken username has its own id).
+      if (field(delegationErrorData(err), "email") !== undefined) return i18n.t("delegation.errEmailTaken");
+      return i18n.t("delegation.errCreationFailed");
     default: {
       // A refused API call raised by `pryv` carries the platform's error in
       // `innerObject` (or `response.body.error`); before `pryv` 3.14.2 its own
@@ -161,6 +210,20 @@ function field(value: unknown, key: string): unknown {
 /** True when a delegate token was refused a delegation call (no delegation chains). */
 export function isChainNotAllowed(err: unknown): boolean {
   return delegationErrorId(err) === CHAIN_NOT_ALLOWED_ID;
+}
+
+/** The API error's `data` of a thrown error (typed `DelegationError` or a `pryv` error), if any. */
+function delegationErrorData(err: unknown): unknown {
+  if (err instanceof DelegationError) return err.data;
+  const inner = field(err, "innerObject");
+  return field(inner, "data") ?? field(field(field(field(err, "response"), "body"), "error"), "data");
+}
+
+/** "in 3 hours" / "in 25 minutes" in the active language, for a wait in seconds. */
+function retryIn(seconds: number): string {
+  const rtf = new Intl.RelativeTimeFormat(i18n.language || "en", { numeric: "always" });
+  if (seconds >= 3600) return rtf.format(Math.ceil(seconds / 3600), "hour");
+  return rtf.format(Math.max(1, Math.ceil(seconds / 60)), "minute");
 }
 
 /** True when the failure is the genuine-login gate on detach / cancel. */
@@ -205,6 +268,40 @@ export async function runFlow<T>(fn: () => Promise<T>): Promise<FlowResult<T>> {
   } catch (err: unknown) {
     return { ok: false, message: delegationErrorMessage(err), id: delegationErrorId(err) };
   }
+}
+
+/** What "create a managed account" sends (`delegations.createAccount`). */
+export interface ManagedAccountParams {
+  username: string;
+  email?: string;
+  password?: string;
+  core?: string;
+  /** Where the platform's registration needs one (core 2.0.0-rc.99 or later). */
+  invitationToken?: string;
+}
+
+/**
+ * Create a managed account. Without an invitation token this is the client's
+ * `createAccount`; with one, the method is called on the client's connection
+ * directly, because `@pryv/delegation` as installed does not forward the
+ * token (it does from its release for core 2.0.0-rc.99). The answer and the
+ * refusals have the same shape either way (see {@link delegationErrorId}).
+ */
+export async function createManagedAccount(
+  client: Delegation,
+  params: ManagedAccountParams,
+): Promise<{ delegation?: { controlled?: { username?: string; hostSlug?: string } }; apiEndpoint?: string }> {
+  const { invitationToken, ...rest } = params;
+  if (invitationToken == null || invitationToken === "") return client.createAccount(rest);
+  const body: Record<string, string> = { username: rest.username, invitationToken };
+  if (rest.email !== undefined) body.email = rest.email;
+  if (rest.password !== undefined) body.password = rest.password;
+  if (rest.core !== undefined) body.core = rest.core;
+  const res = (await client.connection.apiOne("delegations.createAccount", body)) as {
+    delegation?: { controlled?: { username?: string; hostSlug?: string } };
+    apiEndpoint?: string;
+  };
+  return { delegation: res.delegation, apiEndpoint: res.apiEndpoint };
 }
 
 /** Human label for a relationship status. */

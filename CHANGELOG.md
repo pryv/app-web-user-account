@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Added
+
+- **Create a managed account: an invitation-token field, shown once the core asks for one.** From open-pryv.io
+  2.0.0-rc.99 `delegations.createAccount` follows the platform's registration policy: where registration needs an
+  invitation token, the core refuses a creation without a valid one (`400 invitationToken-invalid`). The form then
+  says so (new text `delegation.errInvitationTokenInvalid`) and shows an "Invitation token" field
+  (`delegation.invitationTokenLabel`, `delegation.invitationTokenHint`); the token is sent with the next try. The
+  platform does not tell beforehand whether a token is needed, so a first try without one is refused, and on such a
+  platform it counts toward the daily creation limit. `@pryv/delegation` 3.20.0 does not forward the token, so a
+  creation with a token calls `delegations.createAccount` on the connection directly (`createManagedAccount` in
+  `src/lib/delegation.ts`); this can go back to the client once its release that forwards it is a dependency.
+- **Messages for the delegation limits of open-pryv.io 2.0.0-rc.99:** an invite refused because the invited account
+  has too many invitations awaiting its answer, or because this account sent as many as it may (with the limit when
+  the core gives it), `delegation-too-many-pending-invites`; a managed-account creation past the daily limit, with
+  when to try again, `delegation-too-many-accounts-created`; an email another account already uses,
+  `409 item-already-exists` (the core answered it as a taken username before). New texts
+  `delegation.errTooManyInvitesReceived`, `errTooManyInvitesSent`, `errTooManyInvitesSentLimit`,
+  `errTooManyAccountsCreated`, `errTooManyAccountsCreatedRetry`, `errEmailTaken`.
+
+### Changed
+
+- **An expired invitation:** accepting one now reads "This invitation has expired: ask the account to invite you
+  again." and the list is reloaded, since from open-pryv.io 2.0.0-rc.99 the core removes the expired invite when it
+  refuses it (`410 delegation-invite-expired`).
+
 ## 0.43.0 - 2026-12-03
 
 For open-pryv.io 2.0.0-rc.98, which refuses delegation chains: a session acting for an account no longer offers

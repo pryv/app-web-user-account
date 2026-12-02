@@ -7,6 +7,8 @@ import type { PryvConnection } from "../../lib/session";
 import { usernameRules, isValidUsername, normalizeUsernameInput } from "../../lib/username";
 import {
   runFlow,
+  createManagedAccount,
+  INVITATION_TOKEN_INVALID_ID,
   delegateWarningLead,
   delegateWarningLines,
   coresFromServiceInfo,
@@ -68,6 +70,10 @@ export function CreateManagedAccount({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [core, setCore] = useState("");
+  // The platform does not say beforehand whether creating an account needs an
+  // invitation token: the field shows once the core asked for one.
+  const [invitationToken, setInvitationToken] = useState("");
+  const [needsToken, setNeedsToken] = useState(false);
   const [cores, setCores] = useState<CoreOption[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,21 +106,24 @@ export function CreateManagedAccount({
     }
     setBusy(true);
     const res = await runFlow(() =>
-      client.createAccount({
+      createManagedAccount(client, {
         username: u,
         email: email.trim() || undefined,
         password: password || undefined,
         core: core || undefined,
+        invitationToken: invitationToken.trim() || undefined,
       }),
     );
     setBusy(false);
     if (!res.ok) {
+      if (res.id === INVITATION_TOKEN_INVALID_ID) setNeedsToken(true);
       setError(res.message);
       return;
     }
     setUsername("");
     setEmail("");
     setPassword("");
+    setInvitationToken("");
     const controlled = res.value?.delegation?.controlled;
     const created: CreatedAccount = { username: controlled?.username ?? u };
     if (controlled?.hostSlug) created.hostSlug = controlled.hostSlug;
@@ -167,6 +176,17 @@ export function CreateManagedAccount({
           </details>
         ) : (
           passwordField
+        )}
+        {needsToken && (
+          <Field
+            id="managed-invitation-token"
+            label={t("delegation.invitationTokenLabel")}
+            hint={t("delegation.invitationTokenHint")}
+            autoComplete="off"
+            value={invitationToken}
+            onChange={(e) => setInvitationToken(e.target.value)}
+            required
+          />
         )}
         {cores.length > 1 && (
           <div className="mb-4">

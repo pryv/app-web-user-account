@@ -9,6 +9,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/re
  */
 
 import { CreateManagedAccount } from "./CreateManagedAccount";
+import { Pryv } from "../../lib/pryvClient";
 import type { Delegation } from "../../lib/pryvClient";
 import type { PryvConnection } from "../../lib/session";
 
@@ -59,5 +60,31 @@ describe("[CMA] CreateManagedAccount", () => {
     fireEvent.submit(document.getElementById("managed-username")!.closest("form")!);
     await waitFor(() => expect(createAccount).toHaveBeenCalled());
     expect(createAccount.mock.calls[0][0]).toMatchObject({ username: "kid-b", password: "s3cret-pass" });
+  });
+
+  it("[DIBF1] no token field until the core asks for one; then the token is sent", async () => {
+    const createAccount = vi.fn(async () => {
+      throw new Pryv.PryvError("x", { id: "invitationToken-invalid", message: "Invalid invitation token" });
+    });
+    const apiOne = vi.fn(async () => ({ delegation: { controlled: { username: "kid-b" } } }));
+    const onCreated = vi.fn();
+    render(
+      <CreateManagedAccount
+        connection={connection}
+        client={{ createAccount, connection: { apiOne } } as unknown as Delegation}
+        reload={async () => {}}
+        onNotice={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    expect(document.getElementById("managed-invitation-token")).toBeNull();
+    fireEvent.change(document.getElementById("managed-username")!, { target: { value: "kid-b" } });
+    fireEvent.submit(document.getElementById("managed-username")!.closest("form")!);
+    await waitFor(() => expect(document.getElementById("managed-invitation-token")).not.toBeNull());
+    expect(screen.getByText(/needs a valid invitation token/i)).toBeTruthy();
+    fireEvent.change(document.getElementById("managed-invitation-token")!, { target: { value: " tok-1 " } });
+    fireEvent.submit(document.getElementById("managed-username")!.closest("form")!);
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(apiOne).toHaveBeenCalledWith("delegations.createAccount", { username: "kid-b", invitationToken: "tok-1" });
   });
 });
