@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- **`ws` 8.23.1 through an npm `overrides` entry** (from 8.21.0, pulled by `@pryv/socket.io` → `socket.io-client`
+  → `engine.io-client`, which pins `~8.21.0`): picks up the fix for GHSA-37g9-w4hg-h9qr (memory exhaustion through
+  unbounded pong replies). `ws` is the Node.js WebSocket implementation; the browser build uses the native
+  WebSocket and does not contain it, so the change is precautionary. The override can go once `engine.io-client`
+  accepts `ws` 8.23 or later.
+
 ## 0.42.0 - 2026-12-02
 
 `/auth` says why the register refused an accepted access (an expired request, or the HTTP status and error id),
