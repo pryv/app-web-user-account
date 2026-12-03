@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -9,11 +9,19 @@ import { MemoryRouter } from "react-router-dom";
  * page offers no sign-in to someone already signed in to that account.
  */
 
-const verify = vi.hoisted(() => ({ token: vi.fn(async () => "alice@example.com") }));
-vi.mock("../lib/emailVerification", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/emailVerification")>()),
-  verifyEmailToken: verify.token,
+type VerifyValue = typeof import("../lib/emailVerification").verifyEmailValue;
+const verify = vi.hoisted(() => ({
+  value: vi.fn(),
+  actual: null as unknown as VerifyValue,
 }));
+vi.mock("../lib/emailVerification", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/emailVerification")>();
+  verify.actual = actual.verifyEmailValue;
+  return { ...actual, verifyEmailValue: verify.value };
+});
+
+/** A link token as cores mint them (43 characters). */
+const LINK_TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE";
 vi.mock("../lib/service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/service")>()),
   getService: () => ({ apiEndpointFor: async (u: string) => `https://${u}.core.test/` }),
@@ -54,7 +62,7 @@ function held(apiEndpoint: string): PryvConnection {
   } as unknown as PryvConnection;
 }
 
-function page(connection: PryvConnection | null = null) {
+function page(connection: PryvConnection | null = null, entry = `/verify-email?username=alice&verifyToken=${LINK_TOKEN}`) {
   const session: Session = {
     connection,
     setConnection: () => {},
@@ -64,7 +72,7 @@ function page(connection: PryvConnection | null = null) {
   };
   render(
     <SessionContext.Provider value={session}>
-      <MemoryRouter initialEntries={["/verify-email?username=alice&verifyToken=ABCDE"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <VerifyEmail />
       </MemoryRouter>
     </SessionContext.Provider>,
@@ -81,20 +89,81 @@ async function verifyNow() {
 const signInShown = () => screen.queryByText("Sign in") != null;
 
 describe("[VEML] VerifyEmail", () => {
+  beforeEach(() => {
+    verify.value.mockReset();
+    verify.value.mockImplementation(async () => ({ email: "alice@example.com", primary: false }));
+  });
   afterEach(() => {
     cleanup();
-    verify.token.mockClear();
     live.tokens.clear();
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it("[VEM1] the mailed link pre-fills the code and verifies nothing before the click", async () => {
     page();
-    expect((screen.getByLabelText(/code/i) as HTMLInputElement).value).toBe("ABCDE");
+    expect((screen.getByLabelText(/code/i) as HTMLInputElement).value).toBe(LINK_TOKEN);
     await new Promise((r) => setTimeout(r, 20));
-    expect(verify.token).not.toHaveBeenCalled();
+    expect(verify.value).not.toHaveBeenCalled();
     await verifyNow();
-    expect(verify.token).toHaveBeenCalledTimes(1);
+    expect(verify.value).toHaveBeenCalledTimes(1);
+    expect(verify.value.mock.calls[0][2]).toBe(LINK_TOKEN);
+  });
+
+  /** The real call, with the core answering `reply` (status `status`). */
+  function core(reply: unknown, status = 200) {
+    verify.value.mockImplementation(verify.actual);
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({
+      ok: status < 300,
+      status,
+      json: async () => reply,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("[VEM4] a short value is sent as the code, a link token as the token", async () => {
+    const fetchMock = core({ email: "alice@example.com" });
+    page(null, "/verify-email?username=alice");
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: " k7qm 2xrd " } });
+    await verifyNow();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://alice.core.test/account/verify-email");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ appId: "pryv-user-account", code: "K7QM-2XRD" });
+    cleanup();
+    page();
+    await verifyNow();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ appId: "pryv-user-account", token: LINK_TOKEN });
+  });
+
+  it("[VEM5] a short value is shown as the mail prints it once the field is left", async () => {
+    page(null, "/verify-email?username=alice");
+    const field = screen.getByLabelText(/code/i) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "k7qm2xrd" } });
+    fireEvent.blur(field);
+    expect(field.value).toBe("K7QM-2XRD");
+  });
+
+  it("[VEM6] a wrong code: the invalid-code text; a code of the wrong length: no call, the length text", async () => {
+    core({ error: { id: "invalid-access-token", message: "The verification code is invalid or expired." } }, 401);
+    page(null, "/verify-email?username=alice");
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: "K7QM-2XRD" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    await screen.findByText(/This verification code is invalid or has expired/);
+    cleanup();
+    const fetchMock = core({ email: "alice@example.com" });
+    page(null, "/verify-email?username=alice");
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: "K7QM-2XR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    await screen.findByText("The code has 8 characters, as in XXXX-XXXX.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("[VEM7] a core without the code refuses its shape: the same invalid-code text", async () => {
+    core({ error: { id: "invalid-parameters-format", message: "The parameters' format is invalid." } }, 400);
+    page(null, "/verify-email?username=alice");
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: "K7QM-2XRD" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+    await screen.findByText(/This verification code is invalid or has expired/);
   });
 
   it("[VEM2] not signed in: Sign in is offered", async () => {

@@ -9,6 +9,12 @@ import {
   verifyEmailChallenge,
   registerWithProof,
   verifyEmailToken,
+  verifyEmailValue,
+  isShortVerifyValue,
+  normalizeVerifyCode,
+  isWholeVerifyCode,
+  formatVerifyCode,
+  VerifyCodeLengthError,
   emailVerificationErrorMessage,
   ApiCallError,
   type EmailView,
@@ -140,6 +146,66 @@ describe("challenge calls", () => {
     expect(mock.mock.calls[0][0]).toBe("https://u1.test/account/verify-email");
     expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({ appId: "app", token: "TOKEN" });
     expect(email).toBe("a@b.test");
+  });
+});
+
+describe("[VECA] account verification code", () => {
+  const LINK_TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE";
+
+  it("[VECA1] a value of 16 characters or less is a code, a link token is not", () => {
+    expect(isShortVerifyValue("K7QM-2XRD")).toBe(true);
+    expect(isShortVerifyValue("  k7qm 2xrd  ")).toBe(true);
+    expect(isShortVerifyValue("1234567890123456")).toBe(true);
+    expect(isShortVerifyValue("12345678901234567")).toBe(false);
+    expect(isShortVerifyValue(LINK_TOKEN)).toBe(false);
+  });
+
+  it("[VECA2] normalizes: uppercase, spaces, dashes and symbols outside the alphabet dropped", () => {
+    expect(normalizeVerifyCode(" k7qm-2xrd ")).toBe("K7QM2XRD");
+    expect(normalizeVerifyCode("k7 qm 2x rd")).toBe("K7QM2XRD");
+    // 0, O, 1 and I are not in the alphabet.
+    expect(normalizeVerifyCode("O0I1k7qm")).toBe("K7QM");
+    expect(isWholeVerifyCode("K7QM-2XRD")).toBe(true);
+    expect(isWholeVerifyCode("K7QM-2XR")).toBe(false);
+    expect(isWholeVerifyCode("K7QM-2XRDA")).toBe(false);
+  });
+
+  it("[VECA3] formats in two groups of four", () => {
+    expect(formatVerifyCode("K7QM2XRD")).toBe("K7QM-2XRD");
+    expect(formatVerifyCode("K7Q")).toBe("K7Q");
+  });
+
+  it("[VECA4] a short value posts { appId, code, email }, a long one { appId, token }, without the endpoint's credentials", async () => {
+    const mock = stubFetch({ email: "a@b.test", primary: true });
+    const out = await verifyEmailValue("https://tok@u1.test/", "app", " k7qm 2xrd ", "a@b.test");
+    expect(mock.mock.calls[0][0]).toBe("https://u1.test/account/verify-email");
+    expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({ appId: "app", code: "K7QM-2XRD", email: "a@b.test" });
+    expect(out).toEqual({ email: "a@b.test", primary: true });
+    await verifyEmailValue("https://tok@core.test/u1/", "app", LINK_TOKEN);
+    expect(mock.mock.calls[1][0]).toBe("https://core.test/u1/account/verify-email");
+    expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ appId: "app", token: LINK_TOKEN });
+    // No `email` given: none sent.
+    await verifyEmailValue("https://u1.test/", "app", "K7QM-2XRD");
+    expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ appId: "app", code: "K7QM-2XRD" });
+  });
+
+  it("[VECA5] a short value of the wrong length makes no call", async () => {
+    const mock = stubFetch({ email: "a@b.test" });
+    await expect(verifyEmailValue("https://u1.test/", "app", "K7QM-2XR")).rejects.toBeInstanceOf(VerifyCodeLengthError);
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("[VECA6] a core without the code refuses its shape: answered as an invalid code", async () => {
+    stubFetch({ error: { id: "invalid-parameters-format", message: "bad" } }, false, 400);
+    await expect(verifyEmailValue("https://u1.test/", "app", "K7QM-2XRD")).rejects.toMatchObject({
+      id: "invalid-access-token",
+      status: 400,
+    });
+    // A long token refused as malformed is left as it is.
+    stubFetch({ error: { id: "invalid-parameters-format", message: "bad" } }, false, 400);
+    await expect(verifyEmailValue("https://u1.test/", "app", LINK_TOKEN)).rejects.toMatchObject({
+      id: "invalid-parameters-format",
+    });
   });
 });
 

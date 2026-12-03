@@ -119,7 +119,7 @@ describe("/cmc-accept, an offer requiring a verified email", () => {
     await waitFor(() => expect(button("Decline").disabled).toBe(false));
     expect(button("Approve").disabled).toBe(true);
     fireEvent.click(button("Send the verification email"));
-    await screen.findByText("Open the link we sent to alice@example.com. This page updates by itself.");
+    await screen.findByText("Open the link we sent to alice@example.com, or enter the code it contains. This page updates by itself.");
     expect(net.updates).toEqual([{ emails: { resend: ["alice@example.com"] } }]);
     expect(button("Approve").disabled).toBe(true);
     expect(button("Decline").disabled).toBe(false);
@@ -157,7 +157,7 @@ describe("/cmc-accept, an offer requiring a verified email", () => {
     net.update = async () => net.account;
     fireEvent.change(input, { target: { value: "alice@example.com" } });
     fireEvent.submit(screen.getByTestId("verified-email-form"));
-    await screen.findByText("Open the link we sent to alice@example.com. This page updates by itself.");
+    await screen.findByText("Open the link we sent to alice@example.com, or enter the code it contains. This page updates by itself.");
     expect(button("Approve").disabled).toBe(true);
     fireEvent.click(button("Use another address"));
     await screen.findByTestId("verified-email-form");
@@ -196,7 +196,7 @@ describe("/cmc-accept, an offer requiring a verified email", () => {
     expect(button("Approve").disabled).toBe(false);
     fireEvent.change(within(form).getByLabelText("Email address"), { target: { value: "alice@example.com" } });
     fireEvent.submit(form);
-    await screen.findByText("Open the link we sent to alice@example.com. This page updates by itself.");
+    await screen.findByText("Open the link we sent to alice@example.com, or enter the code it contains. This page updates by itself.");
     expect(net.updates).toEqual([{ emails: { add: ["alice@example.com"] } }]);
     // Not required: approving does not wait for the proof.
     expect(button("Approve").disabled).toBe(false);
@@ -263,5 +263,38 @@ describe("/cmc-accept, an offer requiring a verified email", () => {
     await screen.findByText("Request approved");
     expect(opener.postMessage).toHaveBeenCalledTimes(1);
     expect(opener.postMessage.mock.calls[0][0]).toEqual({ type: "cmc-accept-result", ok: true, acceptEventId: "ev-1" });
+  });
+
+  it("[RVK5] the code from the mail entered on the page: a wrong one is said, the right one unlocks Approve", async () => {
+    let right = false;
+    const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+      right = (JSON.parse(init.body) as { code?: string }).code === "K7QM-2XRD";
+      if (!right) {
+        return {
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { id: "invalid-access-token", message: "The verification code is invalid or expired." } }),
+        };
+      }
+      net.account = account(entry("alice@example.com", true, "email-code"));
+      return { ok: true, status: 200, json: async () => ({ email: "alice@example.com" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderPage();
+      await screen.findByText(/alice@example.com is not verified yet/);
+      const field = screen.getByLabelText("Code from the email");
+      fireEvent.change(field, { target: { value: "K7QM-2XRE" } });
+      fireEvent.click(button("Verify"));
+      await screen.findByText(/This code is not valid or has expired/);
+      expect(button("Approve").disabled).toBe(true);
+      fireEvent.change(field, { target: { value: "K7QM-2XRD" } });
+      fireEvent.click(button("Verify"));
+      await screen.findByText("The email address alice@example.com is verified.");
+      expect(button("Approve").disabled).toBe(false);
+      expect(fetchMock.mock.calls[1][0]).toBe("https://alice.core.test/account/verify-email");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

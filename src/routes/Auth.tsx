@@ -647,7 +647,7 @@ function AuthFlow({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsPlatformInfo]);
-  const email = useVerifiedEmail(emailRequests, platformInfo, "auth");
+  const email = useVerifiedEmail(emailRequests, platformInfo, "auth", APP_ID);
   /** Whether invite `i` waits for its account's address to be verified: it cannot be approved until then. */
   function inviteGated(i: number): boolean {
     return inviteRequiresProof(i) && !email.proved(inviteEmailEndpoint(i));
@@ -679,6 +679,7 @@ function AuthFlow({
         onChange={() => email.change(endpoint)}
         onCancel={() => void email.cancel(endpoint)}
         onRetry={() => void email.recheck(endpoint)}
+        onVerifyCode={(value) => email.verifyCode(endpoint, value)}
         disabled={finishing !== null}
       />
     );

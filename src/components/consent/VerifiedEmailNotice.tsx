@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Button } from "../ui";
+import { Alert, Button, Field } from "../ui";
 import { formatDateTime } from "../../lib/dates";
 import type { VerifiedEmailState } from "../../lib/useVerifiedEmail";
 import { AddEmailForm, MissingEmailNotice, type MissingEmailState } from "./MissingEmailNotice";
@@ -21,7 +21,75 @@ export interface VerifiedEmailNoticeProps {
   /** Leave the form "Use another address" opened (shown only then). */
   onCancel?: () => void;
   onRetry: () => void;
+  /**
+   * Verify with the code from the mail, on this page: resolves to null on
+   * success, else to the message to show. The code field is shown only when given.
+   */
+  onVerifyCode?: (value: string) => Promise<string | null>;
   disabled?: boolean;
+}
+
+/** The code printed in the verification mail, entered here instead of opening its link. */
+function VerifyCodeForm({
+  onVerifyCode,
+  disabled,
+}: {
+  onVerifyCode: (value: string) => Promise<string | null>;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const errorId = id + "-error";
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (value.trim() === "" || busy || disabled) return;
+    setBusy(true);
+    setError(null);
+    const refusal = await onVerifyCode(value);
+    // A success replaces the notice (the address is proved): nothing left to set.
+    if (!mounted.current) return;
+    setBusy(false);
+    setError(refusal);
+  }
+  return (
+    <form onSubmit={submit} className="mb-4" data-testid="verified-email-code">
+      <Field
+        id={id + "-code"}
+        label={t("consent.verifyEmailCodeLabel")}
+        placeholder="XXXX-XXXX"
+        autoComplete="one-time-code"
+        inputMode="text"
+        autoCapitalize="characters"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError(null);
+        }}
+        disabled={busy || disabled}
+        aria-invalid={error != null ? true : undefined}
+        aria-describedby={error != null ? errorId : undefined}
+      />
+      {error != null && (
+        <div id={errorId}>
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <Button type="submit" variant="ghost" className="w-auto" disabled={busy || disabled || value.trim() === ""}>
+        {busy ? t("consent.verifyEmailCodeChecking") : t("consent.verifyEmailCodeSubmit")}
+      </Button>
+    </form>
+  );
 }
 
 /** What a consent that only reads the address says: nothing, unless the account has none. */
@@ -60,6 +128,7 @@ export function VerifiedEmailNotice({
   onChange,
   onCancel,
   onRetry,
+  onVerifyCode,
   disabled = false,
 }: VerifiedEmailNoticeProps) {
   const { t } = useTranslation();
@@ -199,6 +268,11 @@ export function VerifiedEmailNotice({
           {state.kind !== "sending" && otherButton}
         </div>
       )}
+      {onVerifyCode != null &&
+        (state.kind === "unproved" || state.kind === "waiting" || state.kind === "cooldown") && (
+          // Keyed by the address: a code typed for one is not left in the field for another.
+          <VerifyCodeForm key={state.email} onVerifyCode={onVerifyCode} disabled={disabled} />
+        )}
     </div>
   );
 }
