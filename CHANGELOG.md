@@ -17,7 +17,8 @@
   has too many invitations awaiting its answer, or because this account sent as many as it may (with the limit when
   the core gives it), `delegation-too-many-pending-invites`; a managed-account creation past the daily limit, with
   when to try again, `delegation-too-many-accounts-created`; an email another account already uses,
-  `409 item-already-exists` (the core answered it as a taken username before). New texts
+  `409 item-already-exists` (the core answered it as a taken username before; like a refused token, it counts toward
+  the daily creation limit). New texts
   `delegation.errTooManyInvitesReceived`, `errTooManyInvitesSent`, `errTooManyInvitesSentLimit`,
   `errTooManyAccountsCreated`, `errTooManyAccountsCreatedRetry`, `errEmailTaken`.
 
