@@ -725,6 +725,7 @@
     "managedUnavailableInfoUnreadable": "This platform could not be checked right now. Cancel to go back to the app, then try again later.",
     "managedUnavailableListFailed": "The accounts you manage could not be listed. Cancel to go back to the app, then try again later.",
     "managedUnavailableNone": "You do not manage an account that can be used here, and one cannot be created from this session. Cancel to go back to the app.",
+    "managedUnavailableDelegateSession": "This session acts for an account through a delegation, and cannot act for the accounts that account manages. Sign in to the account directly, or cancel to go back to the app.",
     "missingEmailNotice": "This account has no email address: add one so {{app}} can reach you.",
     "missingEmailNoticeFor": "{{username}} has no email address: add one so {{app}} can reach them.",
     "missingEmailAddHint": "The requester would otherwise read an address you do not receive.",
@@ -1027,6 +1028,9 @@
     "errInvalidUsernameRules": "Invalid username — {{rules}}",
     "noticeAccountCreatedManaged": "Account {{username}} created — you now manage it.",
     "continueTo": "Continue to {{label}}",
+    "errChainNotAllowed": "A session acting for an account through a delegation cannot do this: accepting an invitation, creating a managed account or opening an account it manages needs a sign-in of the account itself.",
+    "actingNoCreate": "You are acting for this account through a delegation, so you cannot create a managed account for it. To do so, sign in to this account directly.",
+    "actingNoManage": "You are acting for this account through a delegation, so you cannot accept its invitations or open the accounts it manages. To do so, sign in to this account directly.",
     "createIntro": "Create a brand-new account that this account fully controls from the start — for example a child or a dependent adult you look after."
   },
   "theme": {

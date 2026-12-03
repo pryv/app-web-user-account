@@ -55,7 +55,7 @@ import { MarkdownLite } from "../lib/markdownLite";
 import { useRequesterIdentity, useStreamLabels } from "../lib/useConsentDisplay";
 import { recordArrival, requestKeyOf } from "../lib/arrivalOrigin";
 import { Delegation } from "../lib/pryvClient";
-import { runFlow, delegationErrorMessage, formatSince } from "../lib/delegation";
+import { runFlow, delegationErrorMessage, formatSince, isDelegateSession } from "../lib/delegation";
 import { isSessionRejected } from "../lib/sessionErrors";
 import { loggableError } from "../lib/apiError";
 import { readsAccountEmail } from "../lib/accountEmail";
@@ -967,6 +967,9 @@ function AuthFlow({
     let offers: boolean | null = null;
     let listed: Awaited<ReturnType<Delegation["listControlled"]>> | null = null;
     let client: Delegation | null = null;
+    // A delegate token cannot open or create the accounts the account it acts
+    // for manages (cores from 2.0.0-rc.98: `delegation-chain-not-allowed`).
+    let delegateSession = false;
     if (connection) {
       let info: unknown = null;
       try {
@@ -977,6 +980,13 @@ function AuthFlow({
       setPlatformInfo(info as ServiceInfoFeatures | null);
       offers = info == null ? null : offersTargets(info as { features?: { delegation?: unknown } }, accessState.actAs);
       if (offers) {
+        try {
+          delegateSession = isDelegateSession(false, await connection.accessInfo());
+        } catch {
+          delegateSession = false;
+        }
+      }
+      if (offers && !delegateSession) {
         client = Delegation.fromConnection(connection, { pryv: Pryv });
         const result = await runFlow(() => client!.listControlled());
         listed = result.ok ? result.value : null;
@@ -994,6 +1004,7 @@ function AuthFlow({
       managedOnly,
       acting: actingAs != null,
       preferred: actingPreselect,
+      delegateSession,
     });
     if (step.kind === "unavailable") {
       setManagedUnavailable(step.cause);
@@ -1643,6 +1654,7 @@ function AuthFlow({
       "info-unreadable": "the platform's information could not be read",
       "list-failed": "the accounts the user manages could not be listed",
       none: "the user manages no active account, and none can be created from this session",
+      "delegate-session": "the session acts for an account through a delegation and cannot act for the accounts that account manages",
     };
     await refuseWith(MANAGED_ACCOUNT_UNAVAILABLE, "The app asked for an account the user manages, and none can be used: " + why[cause]);
   }
@@ -1704,6 +1716,7 @@ function AuthFlow({
       "info-unreadable": "consent.managedUnavailableInfoUnreadable",
       "list-failed": "consent.managedUnavailableListFailed",
       none: "consent.managedUnavailableNone",
+      "delegate-session": "consent.managedUnavailableDelegateSession",
     };
     return (
       <Card>

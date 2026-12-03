@@ -26,6 +26,9 @@ import {
   acceptDelivered,
   detachDelegate,
   INVALID_KEEP_LIST_ID,
+  CHAIN_NOT_ALLOWED_ID,
+  isChainNotAllowed,
+  isDelegateSession,
 } from "./delegation";
 
 const err = (id: string, message = "server said no") => new DelegationError(message, id);
@@ -34,6 +37,19 @@ describe("delegationErrorMessage", () => {
   it("maps the genuine-login gate to an owner-must-sign-in message", () => {
     const msg = delegationErrorMessage(err(errorIds.GENUINE_LOGIN_REQUIRED));
     expect(msg).toMatch(/sign in to this account directly/i);
+  });
+
+  it("maps the no-chain refusal of a delegate token to a sign-in-of-the-account message", () => {
+    const msg = delegationErrorMessage(err(CHAIN_NOT_ALLOWED_ID));
+    expect(msg).toMatch(/needs a sign-in of the account itself/i);
+    expect(isChainNotAllowed(err(CHAIN_NOT_ALLOWED_ID))).toBe(true);
+    expect(isChainNotAllowed(err(errorIds.GENUINE_LOGIN_REQUIRED))).toBe(false);
+    // Also when the `pryv` client raised it (not a typed DelegationError).
+    const raw = Object.assign(new Error("Forbidden"), {
+      innerObject: { id: CHAIN_NOT_ALLOWED_ID, message: "A delegate token cannot act as a delegate" },
+    });
+    expect(delegationErrorMessage(raw)).toBe(msg);
+    expect(isChainNotAllowed(raw)).toBe(true);
   });
 
   it("maps username-taken", () => {
@@ -96,6 +112,17 @@ describe("delegationErrorId / isGenuineLoginRequired", () => {
   });
   it("reads the API error id a pryv PryvError carries in innerObject", () => {
     expect(delegationErrorId(pryvError(errorIds.GRANT_REQUIRES_OWNER))).toBe(errorIds.GRANT_REQUIRES_OWNER);
+  });
+});
+
+describe("isDelegateSession", () => {
+  it("[DSES1] the local act-as record, or the core's access-info, makes a delegate session", () => {
+    expect(isDelegateSession(true, null)).toBe(true);
+    expect(isDelegateSession(false, { delegation: { isDelegatedAccess: true, controlledUsername: "kid" } })).toBe(true);
+    expect(isDelegateSession(false, { type: "personal" })).toBe(false);
+    expect(isDelegateSession(false, { delegation: { isDelegatedAccess: "true" } })).toBe(false);
+    expect(isDelegateSession(false, null)).toBe(false);
+    expect(isDelegateSession(false, undefined)).toBe(false);
   });
 });
 

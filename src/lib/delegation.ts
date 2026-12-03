@@ -31,6 +31,28 @@ import type { OfferPermission } from "./consent";
 export const INVALID_KEEP_LIST_ID = "delegation-invalid-keep-list";
 
 /**
+ * Refusal (403, cores from 2.0.0-rc.98) of `delegations.getToken`,
+ * `delegations.acceptAttach` or `delegations.createAccount` called with a
+ * delegate token: a session acting for an account does not act as a delegate
+ * of the accounts that account manages. Not in the `@pryv/delegation` version
+ * this app depends on.
+ */
+export const CHAIN_NOT_ALLOWED_ID = "delegation-chain-not-allowed";
+
+/**
+ * Whether a session is a delegate's session on the account it acts for: the
+ * local "act as" record, or the core's `access-info` (`delegation.isDelegatedAccess`)
+ * when the session was opened elsewhere. Such a session cannot accept an
+ * invite, create a managed account or open an account the acted-for account
+ * manages (see {@link CHAIN_NOT_ALLOWED_ID}).
+ */
+export function isDelegateSession(acting: boolean, accessInfo: unknown): boolean {
+  if (acting) return true;
+  const d = field(accessInfo, "delegation");
+  return field(d, "isDelegatedAccess") === true;
+}
+
+/**
  * The account-owner warning, shown whenever someone is about to hand another
  * account full control (accepting an invite, or creating a managed account).
  *
@@ -99,6 +121,8 @@ export function delegationErrorMessage(err: unknown): string {
       return grantRequiresOwnerMessage();
     case INVALID_KEEP_LIST_ID:
       return i18n.t("delegation.errInvalidKeepList");
+    case CHAIN_NOT_ALLOWED_ID:
+      return i18n.t("delegation.errChainNotAllowed");
     default: {
       // A refused API call raised by `pryv` carries the platform's error in
       // `innerObject` (or `response.body.error`); before `pryv` 3.14.2 its own
@@ -132,6 +156,11 @@ export function delegationErrorId(err: unknown): string | undefined {
 
 function field(value: unknown, key: string): unknown {
   return value != null && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+/** True when a delegate token was refused a delegation call (no delegation chains). */
+export function isChainNotAllowed(err: unknown): boolean {
+  return delegationErrorId(err) === CHAIN_NOT_ALLOWED_ID;
 }
 
 /** True when the failure is the genuine-login gate on detach / cancel. */

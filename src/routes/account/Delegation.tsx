@@ -20,6 +20,7 @@ import {
   approvedByUsername,
   acceptDelivered,
   detachDelegate,
+  isDelegateSession,
   type AccessLike,
   type ConsentGrantReview,
   type DelegateRow,
@@ -46,6 +47,14 @@ import { DetachReviewDialog } from "../../components/delegation/DetachReviewDial
  *
  * Removing a delegate is intentionally B-side only (no detach on the A-side
  * "Accounts I manage" list): a delegate cannot detach itself.
+ *
+ * A session acting for an account through a delegation (opened with "Open",
+ * or a delegate token the core reports in `access-info`) does not act as a
+ * delegate of the accounts that account manages: cores from 2.0.0-rc.98
+ * refuse it accepting an invite, creating a managed account and opening a
+ * managed account (`delegation-chain-not-allowed`). Those actions are not
+ * offered then, with a line saying why; inviting a delegate, refusing an
+ * invite and dismissing a stale row stay.
  */
 export default function DelegationPage() {
   const { t } = useTranslation();
@@ -63,6 +72,27 @@ export default function DelegationPage() {
     () => (connection ? Delegation.fromConnection(connection, { pryv: Pryv }) : null),
     [connection],
   );
+
+  // The core's own word on the session, for a delegate token opened elsewhere
+  // (no local "act as" record).
+  const [serverDelegate, setServerDelegate] = useState(false);
+  useEffect(() => {
+    setServerDelegate(false);
+    if (!connection || actingAs != null) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const info = await connection.accessInfo();
+        if (!cancelled) setServerDelegate(isDelegateSession(false, info));
+      } catch {
+        // No server signal: the local record alone decides.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connection, actingAs]);
+  const acting = actingAs != null || serverDelegate;
 
   const [delegates, setDelegates] = useState<DelegateRecord[] | null>(null);
   const [controlled, setControlled] = useState<ControlledRecord[] | null>(null);
@@ -140,17 +170,27 @@ export default function DelegationPage() {
       )}
 
       <div id="create" ref={createRef} className="scroll-mt-4">
-        <CreateManagedAccount
-          connection={connection}
-          client={client}
-          reload={load}
-          onNotice={showNotice}
-          onCreated={(text) => setNotice({ text, created: true })}
-        />
+        {acting ? (
+          <div>
+            <h2 className="mb-2 text-lg">{t("delegation.createTitle")}</h2>
+            <Alert tone="info">
+              <span data-testid="delegation-acting-no-create">{t("delegation.actingNoCreate")}</span>
+            </Alert>
+          </div>
+        ) : (
+          <CreateManagedAccount
+            connection={connection}
+            client={client}
+            reload={load}
+            onNotice={showNotice}
+            onCreated={(text) => setNotice({ text, created: true })}
+          />
+        )}
       </div>
 
       <AccountsIManage
         client={client}
+        acting={acting}
         controlled={controlled}
         reload={load}
         onNotice={showNotice}
@@ -406,12 +446,15 @@ async function consentGrantReviews(client: Delegation, relId: string): Promise<C
 
 function AccountsIManage({
   client,
+  acting,
   controlled,
   reload,
   onNotice,
   onOpen,
 }: {
   client: Delegation;
+  /** The session acts for this account through a delegation: no accept, no open. */
+  acting: boolean;
   controlled: ControlledRecord[] | null;
   reload: () => Promise<void>;
   onNotice: (msg: string | null) => void;
@@ -485,6 +528,11 @@ function AccountsIManage({
       <p className="mb-4 text-sm text-muted">
         {t("delegation.managedHint")}
       </p>
+      {acting && rows.some((r) => r.kind === "invite" || r.kind === "active") && (
+        <Alert tone="info">
+          <span data-testid="delegation-acting-no-manage">{t("delegation.actingNoManage")}</span>
+        </Alert>
+      )}
       {error && <Alert>{error}</Alert>}
       {controlled === null && <p className="text-sm text-muted">{t("common.loading")}</p>}
       {controlled !== null && rows.length === 0 && (
@@ -507,14 +555,16 @@ function AccountsIManage({
               <div className="flex shrink-0 items-center gap-2">
                 {r.kind === "invite" && (
                   <>
-                    <button
-                      type="button"
-                      disabled={busy === r.username}
-                      onClick={() => setAcceptTarget(r.username)}
-                      className="inline-flex items-center gap-1 rounded border border-divider px-3 py-1 text-sm text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
-                    >
-                      <Check size={14} aria-hidden /> {t("delegation.accept")}
-                    </button>
+                    {!acting && (
+                      <button
+                        type="button"
+                        disabled={busy === r.username}
+                        onClick={() => setAcceptTarget(r.username)}
+                        className="inline-flex items-center gap-1 rounded border border-divider px-3 py-1 text-sm text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+                      >
+                        <Check size={14} aria-hidden /> {t("delegation.accept")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy === r.username}
@@ -525,7 +575,7 @@ function AccountsIManage({
                     </button>
                   </>
                 )}
-                {r.kind === "active" && (
+                {r.kind === "active" && !acting && (
                   <button
                     type="button"
                     disabled={busy === r.username}
