@@ -184,6 +184,107 @@ export async function registerWithProof(
   };
 }
 
+/**
+ * The short code printed in a verification mail of an existing account, next
+ * to its link (open-pryv.io 2.0.0-rc.99 and later): `XXXX-XXXX`, 8 symbols of
+ * the same alphabet as the registration code. Distinct from the 10-symbol
+ * registration code above (`normalizeCodeInput`).
+ */
+export const VERIFY_CODE_LENGTH = 8;
+
+/** A value this short is a code, never a link token (43 characters): the core draws the same line. */
+const VERIFY_CODE_SHAPED_MAX = 16;
+
+/** Whether a value typed or pasted is a short code rather than a link token. */
+export function isShortVerifyValue(raw: string): boolean {
+  return raw.trim().length <= VERIFY_CODE_SHAPED_MAX;
+}
+
+/**
+ * What a person typed or pasted as the code: uppercase, spaces, dashes and
+ * anything outside the alphabet dropped. A whole code gives exactly 8
+ * symbols; any other count is not one (not capped, so a value typed too long
+ * is told so rather than cut into a wrong code).
+ */
+export function normalizeVerifyCode(raw: string): string {
+  return raw
+    .toUpperCase()
+    .split("")
+    .filter((c) => /[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/.test(c))
+    .join("");
+}
+
+/** Whether a value typed or pasted makes a whole short code once normalized. */
+export function isWholeVerifyCode(raw: string): boolean {
+  return normalizeVerifyCode(raw).length === VERIFY_CODE_LENGTH;
+}
+
+/** 'K7QM2XRD' -> 'K7QM-2XRD', as the mail prints it (a normalized value; shorter ones are left whole up to 4). */
+export function formatVerifyCode(code: string): string {
+  if (code.length <= 4) return code;
+  return code.slice(0, 4) + "-" + code.slice(4);
+}
+
+/** A short value that does not make a whole code: refused here, no call made. */
+export class VerifyCodeLengthError extends Error {
+  constructor() {
+    super(i18n.t("emailVerification.errorCodeLength"));
+    this.name = "VerifyCodeLengthError";
+  }
+}
+
+/** `{apiEndpoint}account/verify-email`, the endpoint's credentials left out (`fetch` refuses a URL carrying them). */
+function verifyEmailUrl(apiEndpoint: string): string {
+  try {
+    const url = new URL(apiEndpoint);
+    url.username = "";
+    url.password = "";
+    const base = url.toString();
+    return (base.endsWith("/") ? base : base + "/") + "account/verify-email";
+  } catch {
+    return apiEndpoint + "account/verify-email";
+  }
+}
+
+/**
+ * Verify an address of an existing account with what the person has: the
+ * link's token, or the mail's short code. A long value is sent as the token,
+ * `{ appId, token }`; a short one as the code, `{ appId, code, email? }`
+ * (`email` names the address, so a wrong code costs a try on that address
+ * only). A short value that is not a whole code throws
+ * `VerifyCodeLengthError` without calling the core. Returns the verified
+ * address and whether it became the account's primary one.
+ *
+ * A core without the code (earlier than 2.0.0-rc.99) refuses `{ code }` as a
+ * malformed request: answered here as the invalid-code refusal it is
+ * (`ApiCallError` `invalid-access-token`), since that core's mails print no
+ * short code.
+ */
+export async function verifyEmailValue(
+  apiEndpoint: string,
+  appId: string,
+  value: string,
+  email?: string,
+): Promise<{ email: string; primary: boolean }> {
+  const url = verifyEmailUrl(apiEndpoint);
+  let body: Record<string, unknown>;
+  if (!isShortVerifyValue(value)) {
+    body = await postJson(url, { appId, token: value.trim() });
+  } else {
+    if (!isWholeVerifyCode(value)) throw new VerifyCodeLengthError();
+    const code = normalizeVerifyCode(value);
+    try {
+      body = await postJson(url, { appId, code: formatVerifyCode(code), ...(email != null ? { email } : {}) });
+    } catch (err: unknown) {
+      if (err instanceof ApiCallError && err.id === "invalid-parameters-format") {
+        throw new ApiCallError(err.message, { id: "invalid-access-token", status: err.status, data: null });
+      }
+      throw err;
+    }
+  }
+  return { email: body.email as string, primary: body.primary === true };
+}
+
 /** POST {apiEndpoint}account/verify-email with { appId, token }. Returns the verified address. */
 export async function verifyEmailToken(
   apiEndpoint: string,

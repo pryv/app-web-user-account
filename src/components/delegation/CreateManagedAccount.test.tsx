@@ -60,4 +60,39 @@ describe("[CMA] CreateManagedAccount", () => {
     await waitFor(() => expect(createAccount).toHaveBeenCalled());
     expect(createAccount.mock.calls[0][0]).toMatchObject({ username: "kid-b", password: "s3cret-pass" });
   });
+
+  /** Create `kid-b` with `email`, the core answering `answer`; resolves to the success notice. */
+  async function createWith(email: string, answer: Record<string, unknown>): Promise<string> {
+    const onCreated = vi.fn();
+    render(
+      <CreateManagedAccount
+        connection={connection}
+        client={{ createAccount: async () => ({ delegation: { controlled: { username: "kid-b" } }, ...answer }) } as unknown as Delegation}
+        reload={async () => {}}
+        onNotice={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    fireEvent.change(document.getElementById("managed-username")!, { target: { value: "kid-b" } });
+    fireEvent.change(document.getElementById("managed-email")!, { target: { value: email } });
+    fireEvent.submit(document.getElementById("managed-username")!.closest("form")!);
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    cleanup();
+    return onCreated.mock.calls[0][0] as string;
+  }
+
+  it("[CMAM1] an address awaiting its holder's proof: the notice says a link was sent, or that it was not", async () => {
+    const sent = await createWith("kid@example.com", { emailStatus: "pending", emailVerificationSent: true });
+    expect(sent).toContain("Account kid-b created");
+    expect(sent).toContain("A verification link was sent to kid@example.com. It becomes the account's email once the link is opened.");
+    const notSent = await createWith("kid@example.com", { emailStatus: "pending", emailVerificationSent: false });
+    expect(notSent).toContain("kid@example.com is recorded but not verified: send the verification link from the account's email settings.");
+  });
+
+  it("[CMAM2] an address taken as given, or a core that does not say: the notice as before", async () => {
+    for (const answer of [{ emailStatus: "asserted" }, { emailStatus: "proved" }, {}]) {
+      const text = await createWith("kid@example.com", answer);
+      expect(text).toMatch(/^Account kid-b created .* you now manage it\.$/);
+    }
+  });
 });

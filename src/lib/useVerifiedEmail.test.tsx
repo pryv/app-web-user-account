@@ -591,4 +591,75 @@ describe("useVerifiedEmail", () => {
     await pass(PROOF_POLL_MS);
     expect(net.calls).toContain('{"setPrimary":"alice@example.com"}');
   });
+
+  /** The core's answer to `account/verify-email` (the call goes through fetch). */
+  function verifyCall(reply: unknown, status = 200, onCall: () => void = () => {}) {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => {
+      onCall();
+      return { ok: status < 300, status, json: async () => reply };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("[RVK1] the code of the account's own address: sent with the address, then proved", async () => {
+    const { result } = hook();
+    await pass();
+    expect(result.current.stateOf(ALICE, true).kind).toBe("unproved");
+    const fetchMock = verifyCall({ email: "alice@example.com" }, 200, () => {
+      held = account(entry("alice@example.com", true, "email-code"));
+    });
+    let refusal: string | null = "unset";
+    await act(async () => {
+      refusal = await result.current.verifyCode(ALICE, "k7qm 2xrd");
+    });
+    expect(refusal).toBeNull();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://alice.core.test/account/verify-email");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      appId: "pryv-app-web-user-account", code: "K7QM-2XRD", email: "alice@example.com",
+    });
+    expect(result.current.stateOf(ALICE, true)).toMatchObject({ kind: "proved", email: "alice@example.com" });
+    vi.unstubAllGlobals();
+  });
+
+  it("[RVK2] the code of an added address: proved, then made primary", async () => {
+    held = account(entry(PLACEHOLDER, true, "registration"));
+    const { result } = hook();
+    await pass();
+    net.answer = async (_e, method, params) => {
+      const ops = params.update?.emails as { add?: string[]; setPrimary?: string } | undefined;
+      if (method === "account.update" && ops?.add) held = account(entry(PLACEHOLDER, true, "registration"), pending(ops.add[0]));
+      if (method === "account.update" && ops?.setPrimary) held = account(entry(ops.setPrimary, true, "email-code"));
+      return held;
+    };
+    await act(async () => result.current.add(ALICE, "alice@example.com"));
+    expect(result.current.stateOf(ALICE, true).kind).toBe("waiting");
+    verifyCall({ email: "alice@example.com" }, 200, () => {
+      held = account(entry(PLACEHOLDER, true, "registration"), entry("alice@example.com", false, "email-code"));
+    });
+    await act(async () => void (await result.current.verifyCode(ALICE, "K7QM-2XRD")));
+    expect(net.calls).toContain('{"setPrimary":"alice@example.com"}');
+    expect(result.current.stateOf(ALICE, true)).toMatchObject({ kind: "proved", email: "alice@example.com", here: true });
+    vi.unstubAllGlobals();
+  });
+
+  it("[RVK3] a refused or mistyped code: the message, the state left as it was", async () => {
+    const { result } = hook();
+    await pass();
+    verifyCall({ error: { id: "invalid-access-token", message: "The verification code is invalid or expired." } }, 401);
+    let refusal: string | null = null;
+    await act(async () => {
+      refusal = await result.current.verifyCode(ALICE, "K7QM-2XRD");
+    });
+    expect(refusal).toMatch(/This code is not valid or has expired/);
+    expect(result.current.stateOf(ALICE, true).kind).toBe("unproved");
+    const fetchMock = verifyCall({ email: "alice@example.com" });
+    await act(async () => {
+      refusal = await result.current.verifyCode(ALICE, "K7QM");
+    });
+    expect(refusal).toBe("The code has 8 characters, as in XXXX-XXXX.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.stateOf(ALICE, true).kind).toBe("unproved");
+    vi.unstubAllGlobals();
+  });
 });

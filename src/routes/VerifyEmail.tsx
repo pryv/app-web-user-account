@@ -4,7 +4,15 @@ import { useTranslation } from "react-i18next";
 import { Card, Button, Field, Alert } from "../components/ui";
 import { getService } from "../lib/service";
 import { parseAuthParams } from "../lib/authParams";
-import { verifyEmailToken, emailVerificationErrorMessage, ApiCallError } from "../lib/emailVerification";
+import {
+  verifyEmailValue,
+  emailVerificationErrorMessage,
+  ApiCallError,
+  VerifyCodeLengthError,
+  isShortVerifyValue,
+  normalizeVerifyCode,
+  formatVerifyCode,
+} from "../lib/emailVerification";
 import { readStored, type PryvConnection } from "../lib/sessionStore";
 import { useSession } from "../lib/useSession";
 
@@ -45,7 +53,10 @@ async function sessionHolds(current: PryvConnection | null, apiEndpoint: string)
  * The mailed link carries both the token and the username, because the core
  * cannot look an account up from an address once emails are stored hashed. The
  * token stays editable so someone who received the mail on another device can
- * type it in here instead of following the link.
+ * type it in here instead of following the link. The same field takes the
+ * short code the mail prints (`XXXX-XXXX`, cores from 2.0.0-rc.99): a value of
+ * 16 characters or less is sent as the code, a longer one as the link token, so
+ * whatever the mail printed works, from any core.
  *
  * Opening the link only pre-fills the code; the address is verified on the
  * click on "Verify email", never on load. Mail link scanners (corporate
@@ -87,12 +98,14 @@ export default function VerifyEmail() {
       const { appId } = parseAuthParams(search);
       const service = getService(search);
       const apiEndpoint = await service.apiEndpointFor(username.trim().toLowerCase());
-      const email = await verifyEmailToken(apiEndpoint, appId, token.trim());
+      const { email } = await verifyEmailValue(apiEndpoint, appId, token);
       setDone(email);
       void sessionHolds(connection, apiEndpoint).then(setSignedIn);
     } catch (err: unknown) {
       if (err instanceof ApiCallError && err.id === "invalid-access-token") {
         setError(t("emailVerification.errorLinkInvalid"));
+      } else if (err instanceof VerifyCodeLengthError) {
+        setError(err.message);
       } else {
         setError(emailVerificationErrorMessage(err));
       }
@@ -154,8 +167,15 @@ export default function VerifyEmail() {
           id="verifyToken"
           label={t("emailVerification.codeLabel")}
           autoComplete="off"
+          inputMode="text"
+          autoCapitalize="characters"
+          spellCheck={false}
           value={token}
           onChange={(e) => setToken(e.target.value)}
+          // A short code is shown as the mail prints it; a link token is left as it is.
+          onBlur={() => {
+            if (token.trim() !== "" && isShortVerifyValue(token)) setToken(formatVerifyCode(normalizeVerifyCode(token)));
+          }}
           required
         />
         <Button type="submit" disabled={busy}>

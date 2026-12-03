@@ -319,7 +319,12 @@ Every route accepts these query parameters:
   read once, then dropped.
 - `/verify-email` — the landing page for a verification email. Don't link it
   directly: point the core's `auth:emailVerificationPageURL` at it and the
-  mailed link arrives with `verifyToken` and `username` already set.
+  mailed link arrives with `verifyToken` and `username` already set. Its one
+  field also takes the short code the mail prints next to the link
+  (`XXXX-XXXX`, open-pryv.io 2.0.0-rc.99 and later; any case, with or without
+  the dash): a value of 16 characters or less is sent as `code`, a longer one
+  as the link's `token`. The consent screens (`/auth`, `/cmc-accept`) that wait
+  for a verified address take the same code in place.
 - `/transfer-claim`, `/transfer-decline`: the landing pages of an account
   transfer's mailed links (`?username=<owner>&token=<token>`), built by the
   core from the platform's `service.account` URL. Don't link them directly.

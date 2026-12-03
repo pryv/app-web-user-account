@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, and whose
+`delegations.createAccount` records an unproved address as pending where registration requires a proved one.
+
+### Added
+
+- **Verify an email address with the code from the mail.** `/verify-email` accepts the short code (`XXXX-XXXX`, any
+  case, with or without the dash) as well as the long one of earlier mails: a value of 16 characters or less is sent
+  as `code`, a longer one as the link's `token`; a code of the wrong length is said before any call (new text
+  `emailVerification.errorCodeLength`), and the field shows a short code grouped as the mail prints it. The consent
+  screens (`/auth`, `/cmc-accept`) that wait for a verified address now have a code field in place (new texts
+  `consent.verifyEmailCodeLabel`, `consent.verifyEmailCodeSubmit`, `consent.verifyEmailCodeChecking`,
+  `consent.verifyEmailCodeInvalid`): enter the code from the mail and the consent unlocks, without leaving the page;
+  the code is sent with the address it was mailed to. Against an earlier core the same fields take the long code its
+  mails print, and a short value is answered as an invalid code. `consent.verifyEmailWaiting`,
+  `emailVerification.pageSubtitle` and `emailVerification.errorLinkInvalid` mention the code.
+- **Creating a managed account: what became of its address.** Where the platform requires a proved address at
+  registration, open-pryv.io from 2.0.0-rc.99 creates the account with no email and mails a verification link to the
+  address given; the success notice now says so (new texts `delegation.noticeManagedEmailPendingSent`,
+  `delegation.noticeManagedEmailPendingNotSent`). It needs an `@pryv/delegation` that passes the core's
+  `emailStatus` on (the release after 3.22.0); with an earlier one, or an earlier core, the notice is as before.
+
 ## 0.43.0 - 2026-12-03
 
 For open-pryv.io 2.0.0-rc.98, which refuses delegation chains: a session acting for an account no longer offers

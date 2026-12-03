@@ -404,4 +404,27 @@ describe("/auth, invites requiring a verified email", () => {
     expect(buttonIn(a, "Approve").disabled).toBe(true);
     expect(flow.updateAccessState).not.toHaveBeenCalled();
   });
+
+  it("[RVK4] the code from the mail entered on the page: the address is proved and Approve unlocks", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => {
+      net.accounts[PARENT] = account(entry("parent@example.com", true, "email-code"));
+      return { ok: true, status: 200, json: async () => ({ email: "parent@example.com" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const [own] = await reachConsent([invite(CAP_A, true)]);
+      await within(own).findByText("The email address parent@example.com is not verified yet.");
+      expect(buttonIn(own, "Approve").disabled).toBe(true);
+      fireEvent.change(within(own).getByLabelText("Code from the email"), { target: { value: "k7qm-2xrd" } });
+      buttonIn(own, "Verify").click();
+      await within(own).findByText("The email address parent@example.com is verified.");
+      expect(buttonIn(own, "Approve").disabled).toBe(false);
+      expect(fetchMock.mock.calls[0][0]).toBe("https://parent.core.test/account/verify-email");
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        appId: "pryv-app-web-user-account", code: "K7QM-2XRD", email: "parent@example.com",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

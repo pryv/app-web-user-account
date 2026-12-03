@@ -84,4 +84,57 @@ describe("[VENT] VerifiedEmailNotice", () => {
     show({ kind: "error", at: "add", viaAdd: true, message: "no", changing: true }, { required: false });
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
+
+  it("[VEN7] the code field: shown while a mail's link is waited for, not once proved or without an address", () => {
+    const onVerifyCode = vi.fn(async () => null);
+    for (const state of [
+      { kind: "unproved", email: "a@example.com" },
+      { kind: "waiting", email: "a@example.com", viaAdd: false, canSendAgain: false },
+      { kind: "cooldown", email: "a@example.com", viaAdd: false, until: 2_000_000_000, sent: true },
+    ] as VerifiedEmailState[]) {
+      show(state, { onVerifyCode });
+      expect(screen.getByLabelText("Code from the email")).toBeTruthy();
+      cleanup();
+    }
+    for (const state of [
+      { kind: "proved", email: "a@example.com", here: false },
+      { kind: "missing", suggested: null },
+      { kind: "sending", email: "a@example.com", viaAdd: false },
+      { kind: "unavailable" },
+    ] as VerifiedEmailState[]) {
+      show(state, { onVerifyCode });
+      expect(screen.queryByLabelText("Code from the email")).toBeNull();
+      cleanup();
+    }
+    // A page that does not take codes shows none.
+    show({ kind: "waiting", email: "a@example.com", viaAdd: false, canSendAgain: false });
+    expect(screen.queryByLabelText("Code from the email")).toBeNull();
+  });
+
+  it("[VEN8] a refused code: its message under the field, cleared on input; the value is passed as typed", async () => {
+    const onVerifyCode = vi.fn(async () => "This code is not valid or has expired.");
+    show({ kind: "waiting", email: "a@example.com", viaAdd: true, canSendAgain: false }, { onVerifyCode });
+    const field = screen.getByLabelText("Code from the email") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "k7qm 2xrd" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await screen.findByText("This code is not valid or has expired.");
+    expect(onVerifyCode).toHaveBeenCalledWith("k7qm 2xrd");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(field, { target: { value: "K7QM-2XRE" } });
+    expect(screen.queryByText("This code is not valid or has expired.")).toBeNull();
+  });
+
+  it("[VEN9] the field and its button are off while the code is checked", async () => {
+    let settle: (v: string | null) => void = () => {};
+    const onVerifyCode = vi.fn(() => new Promise<string | null>((resolve) => (settle = resolve)));
+    show({ kind: "unproved", email: "a@example.com" }, { onVerifyCode });
+    const field = screen.getByLabelText("Code from the email") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "K7QM-2XRD" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await screen.findByRole("button", { name: "Verifying…" });
+    expect(field.disabled).toBe(true);
+    settle("no");
+    await screen.findByText("no");
+    expect(field.disabled).toBe(false);
+  });
 });

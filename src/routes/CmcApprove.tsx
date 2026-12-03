@@ -355,6 +355,7 @@ export default function CmcApprove() {
                 onChange={() => email.change(emailEndpoint)}
                 onCancel={() => void email.cancel(emailEndpoint)}
                 onRetry={() => void email.recheck(emailEndpoint)}
+                onVerifyCode={(value) => email.verifyCode(emailEndpoint, value)}
                 disabled={working !== null}
               />
             )}

@@ -19,7 +19,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { loggableError } from "./apiError";
-import { registrationRequiresVerifiedEmail, verificationOnAccount, type ServiceInfoFeatures } from "./emailVerification";
+import {
+  ApiCallError,
+  emailVerificationErrorMessage,
+  registrationRequiresVerifiedEmail,
+  verificationOnAccount,
+  verifyEmailValue,
+  VerifyCodeLengthError,
+  type ServiceInfoFeatures,
+} from "./emailVerification";
+import { ACCOUNT_APP_ID } from "./accountApp";
 import {
   addAccountEmail,
   emailEntry,
@@ -97,6 +106,12 @@ export interface VerifiedEmail {
   cancel(endpoint: string): Promise<void>;
   /** Read the account again; resolves to whether its address is verified. */
   recheck(endpoint: string | null): Promise<boolean>;
+  /**
+   * Verify the address being shown with the code (or the link's token) from
+   * its mail, then read the account again. Resolves to null on success, else
+   * to the message to show (the state is left as it was).
+   */
+  verifyCode(endpoint: string, value: string): Promise<string | null>;
 }
 
 /** One followed account. A new object each time the account (re)enters the page. */
@@ -141,12 +156,15 @@ function isFormState(state: VerifiedEmailState): boolean {
 /**
  * Follow the accounts of `requests`. `serviceInfo` is the platform's (null
  * while it is read; `{}` when it cannot be). `logLabel` names the page in the
- * console.
+ * console. `appId`: the app id the code verification is sent with (the
+ * platform checks it against this page's origin); the account app's own by
+ * default, the one its sign-ins use.
  */
 export function useVerifiedEmail(
   requests: readonly EmailRequest[],
   serviceInfo: ServiceInfoFeatures | null,
   logLabel: string,
+  appId: string = ACCOUNT_APP_ID,
 ): VerifiedEmail {
   const { t } = useTranslation();
   const tracks = useRef(new Map<string, Track>());
@@ -386,6 +404,28 @@ export function useVerifiedEmail(
     return isLive(endpoint, track) && track.state.kind === "proved";
   }
 
+  async function verifyCode(endpoint: string, value: string): Promise<string | null> {
+    const track = tracks.current.get(endpoint);
+    const state = track?.state;
+    if (track == null || state == null) return t("consent.verifyEmailCodeInvalid");
+    // The address the mail went to: the code is tried on it alone.
+    const email =
+      state.kind === "unproved" || state.kind === "waiting" || state.kind === "cooldown" ? state.email : undefined;
+    try {
+      await verifyEmailValue(endpoint, appId, value, email);
+    } catch (err: unknown) {
+      if (err instanceof VerifyCodeLengthError) return err.message;
+      if (err instanceof ApiCallError && err.id === "invalid-access-token") return t("consent.verifyEmailCodeInvalid");
+      console.warn(`${logLabel}: could not verify the email with its code:`, loggableError(err));
+      return emailVerificationErrorMessage(err);
+    }
+    if (!isLive(endpoint, track)) return null;
+    // Proved now: the read moves the state to `proved` (or makes an added
+    // address the primary one, as when its link is opened).
+    await read(endpoint, track);
+    return null;
+  }
+
   // Follow the accounts of this render, forget the others.
   const endpointsKey = [...new Set(requests.map((r) => r.endpoint))].sort().join(" ");
   useEffect(() => {
@@ -507,5 +547,6 @@ export function useVerifiedEmail(
     change,
     cancel,
     recheck,
+    verifyCode,
   };
 }

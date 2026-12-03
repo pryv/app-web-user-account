@@ -36,6 +36,29 @@ export interface CreatedAccount {
 }
 
 /**
+ * What became of the address given to the creation (open-pryv.io after
+ * 2.0.0-rc.98, through an `@pryv/delegation` that passes it on): `pending`
+ * where the platform requires a proved address, the account having none until
+ * the mailed link is opened. Absent from earlier cores and libraries.
+ */
+interface CreationEmailOutcome {
+  emailStatus?: string;
+  emailVerificationSent?: boolean;
+}
+
+/** What to add to the success notice about the address, if anything. */
+function emailOutcomeNotice(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  email: string,
+  outcome: CreationEmailOutcome | null | undefined,
+): string | null {
+  if (email === "" || outcome?.emailStatus !== "pending") return null;
+  return outcome.emailVerificationSent === true
+    ? t("delegation.noticeManagedEmailPendingSent", { email })
+    : t("delegation.noticeManagedEmailPendingNotSent", { email });
+}
+
+/**
  * "Create a managed account": a brand-new account the signed-in account fully
  * controls (`delegations.createAccount`), with the full-control warning.
  *
@@ -99,10 +122,11 @@ export function CreateManagedAccount({
       return;
     }
     setBusy(true);
+    const givenEmail = email.trim();
     const res = await runFlow(() =>
       client.createAccount({
         username: u,
-        email: email.trim() || undefined,
+        email: givenEmail || undefined,
         password: password || undefined,
         core: core || undefined,
       }),
@@ -118,7 +142,9 @@ export function CreateManagedAccount({
     const controlled = res.value?.delegation?.controlled;
     const created: CreatedAccount = { username: controlled?.username ?? u };
     if (controlled?.hostSlug) created.hostSlug = controlled.hostSlug;
-    onCreated(t("delegation.noticeAccountCreatedManaged", { username: created.username }), created);
+    const createdText = t("delegation.noticeAccountCreatedManaged", { username: created.username });
+    const emailText = emailOutcomeNotice(t, givenEmail, res.value as CreationEmailOutcome | undefined);
+    onCreated(emailText != null ? `${createdText} ${emailText}` : createdText, created);
     await reload();
   }
 
