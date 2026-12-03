@@ -2,20 +2,12 @@
 
 ## Unreleased
 
+## 0.43.0 - 2026-12-03
+
+For open-pryv.io 2.0.0-rc.98, which refuses delegation chains: a session acting for an account no longer offers
+what a delegate token cannot do. Against an earlier core, the same actions are hidden while acting too.
+
 ### Changed
-
-- **`ws` 8.23.1 through an npm `overrides` entry** (from 8.21.0, pulled by `@pryv/socket.io` → `socket.io-client`
-  → `engine.io-client`, which pins `~8.21.0`): picks up the fix for GHSA-37g9-w4hg-h9qr (memory exhaustion through
-  unbounded pong replies). `ws` is the Node.js WebSocket implementation; the browser build uses the native
-  WebSocket and does not contain it, so the change is precautionary. The override can go once `engine.io-client`
-  accepts `ws` 8.23 or later.
-
-## 0.42.0 - 2026-12-02
-
-`/auth` says why the register refused an accepted access (an expired request, or the HTTP status and error id),
-and a second Accept after a refused one works when the existing access was updated in place.
-
-### Fixed
 
 - **A session acting for an account no longer offers what a delegate token cannot do.** From open-pryv.io
   2.0.0-rc.98 a delegate token (the session "Open" starts on a managed account) does not act as a delegate of the
@@ -29,6 +21,18 @@ and a second Accept after a refused one works when the existing access was updat
   cause `delegate-session` (text `consent.managedUnavailableDelegateSession`). The error id is shown as a clear
   message wherever a delegation error is (new text `delegation.errChainNotAllowed`). Signed in directly, nothing
   changes.
+- **`ws` 8.23.1 through an npm `overrides` entry** (from 8.21.0, pulled by `@pryv/socket.io` → `socket.io-client`
+  → `engine.io-client`, which pins `~8.21.0`): picks up the fix for GHSA-37g9-w4hg-h9qr (memory exhaustion through
+  unbounded pong replies). `ws` is the Node.js WebSocket implementation; the browser build uses the native
+  WebSocket and does not contain it, so the change is precautionary. The override can go once `engine.io-client`
+  accepts `ws` 8.23 or later.
+
+## 0.42.0 - 2026-12-02
+
+`/auth` says why the register refused an accepted access (an expired request, or the HTTP status and error id),
+and a second Accept after a refused one works when the existing access was updated in place.
+
+### Fixed
 
 - **`/auth` says why the register refused an accepted access, instead of always "does not match what this app
   requested".** That text is now used only for an `invalid-consent-grant` (with its reason, as before). A request
