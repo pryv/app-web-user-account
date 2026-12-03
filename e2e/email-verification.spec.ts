@@ -14,6 +14,9 @@ import { test, expect } from "@playwright/test";
  *  - a spent token must surface as guidance, not as a raw server sentence.
  */
 
+/** A link token (longer than 16 characters: a shorter value is read as the mail's short code). */
+const LINK_TOKEN = "k3Jd9sQwZ1xT7vBn5mRp2LcYh8Ug4EoA6iWfS0yNtMqX";
+
 const SERVICE_INFO = {
   register: "https://reg.example.test/",
   api: "https://{username}.example.test/",
@@ -74,7 +77,7 @@ test.describe("/verify-email", () => {
         body: JSON.stringify({ email: "alice@example.test" }),
       }),
     );
-    await page.goto(`/verify-email?verifyToken=GOOD&username=alice&${SI_PARAM}`);
+    await page.goto(`/verify-email?verifyToken=${LINK_TOKEN}&username=alice&${SI_PARAM}`);
     await page.getByRole("button", { name: "Verify email" }).click();
     await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
     await expect(page.getByText("alice@example.test")).toBeVisible();
@@ -89,7 +92,7 @@ test.describe("/verify-email", () => {
         body: JSON.stringify({ error: { id: "invalid-access-token", message: "raw server sentence" } }),
       }),
     );
-    await page.goto(`/verify-email?verifyToken=SPENT&username=alice&${SI_PARAM}`);
+    await page.goto(`/verify-email?verifyToken=${LINK_TOKEN}&username=alice&${SI_PARAM}`);
     await page.getByRole("button", { name: "Verify email" }).click();
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("invalid or has expired");

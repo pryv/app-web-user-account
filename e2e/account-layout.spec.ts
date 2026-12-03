@@ -4,8 +4,9 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
  * Account section layout, hermetic, over the wire.
  *
  * At 1280 px the account nav is a vertical list beside the page; at 390 px it
- * is one row that scrolls sideways, and no account page scrolls sideways
- * (profile, security, connected apps, Audit trail, an access page).
+ * is behind a menu button naming the current section, and no account page
+ * scrolls sideways (profile, security, connected apps, Audit trail, an access
+ * page).
  */
 
 const META = { apiVersion: "2.0.0-pre.4", serverTime: 1789560000, serial: "1" };
@@ -118,18 +119,27 @@ test.describe("[E2E] account layout", () => {
     expect(await pageScrollsSideways(page)).toBe(false);
   });
 
-  test("[E2E2] at 390 px the tabs scroll sideways and no account page does", async ({ page, context }) => {
+  test("[E2E2] at 390 px the sections are behind a menu button and no account page scrolls sideways", async ({ page, context }) => {
     await mockPlatform(context);
     await page.setViewportSize({ width: 390, height: 844 });
 
     await page.goto("/account/profile");
     const nav = page.getByRole("navigation", { name: "Account sections" });
     await expect(page.getByText("alice", { exact: true })).toBeVisible();
+    // Closed: the button names the current section, the list is not there.
+    const menu = page.getByRole("button", { name: "Account sections: Profile" });
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(nav).toBeHidden();
+    expect(await pageScrollsSideways(page)).toBe(false);
+    // Open: one section per line, and the page still does not scroll sideways.
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
     const links = nav.getByRole("link");
+    await expect(nav.getByRole("link", { name: "Audit trail" })).toBeVisible();
     const first = (await links.nth(0).boundingBox())!;
     const second = (await links.nth(1).boundingBox())!;
-    expect(Math.abs(second.y - first.y)).toBeLessThan(2);
-    expect(await nav.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(second.y).toBeGreaterThan(first.y);
+    expect(Math.abs(second.x - first.x)).toBeLessThan(2);
     expect(await pageScrollsSideways(page)).toBe(false);
 
     for (const [path, ready] of [

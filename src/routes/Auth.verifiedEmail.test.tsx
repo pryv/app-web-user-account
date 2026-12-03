@@ -406,7 +406,9 @@ describe("/auth, invites requiring a verified email", () => {
   });
 
   it("[RVK4] the code from the mail entered on the page: the address is proved and Approve unlocks", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => {
+    const fetchMock = vi.fn(async (url: string, _init: { body: string }) => {
+      // Only the verification call proves the address.
+      if (!url.endsWith("/account/verify-email")) throw new Error(`unexpected call: ${url}`);
       net.accounts[PARENT] = account(entry("parent@example.com", true, "email-code"));
       return { ok: true, status: 200, json: async () => ({ email: "parent@example.com" }) };
     });
