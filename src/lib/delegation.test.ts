@@ -29,6 +29,10 @@ import {
   CHAIN_NOT_ALLOWED_ID,
   isChainNotAllowed,
   isDelegateSession,
+  TOO_MANY_PENDING_INVITES_ID,
+  TOO_MANY_ACCOUNTS_CREATED_ID,
+  INVITATION_TOKEN_INVALID_ID,
+  ITEM_ALREADY_EXISTS_ID,
 } from "./delegation";
 
 const err = (id: string, message = "server said no") => new DelegationError(message, id);
@@ -93,6 +97,38 @@ describe("delegationErrorMessage", () => {
     const shown = delegationErrorMessage(noMessage);
     expect(shown).not.toContain("s3cret-pw");
     expect(shown).toMatch(/something went wrong/i);
+  });
+
+  it("[DIBM1] pending-invite limit: the message follows the side that is full", () => {
+    const sent = new DelegationError("x", TOO_MANY_PENDING_INVITES_ID, undefined, { side: "sent", limit: 20 });
+    expect(delegationErrorMessage(sent)).toMatch(/has 20 invitations awaiting an answer.*cancel some/i);
+    const sentNoLimit = new DelegationError("x", TOO_MANY_PENDING_INVITES_ID, undefined, { side: "sent" });
+    expect(delegationErrorMessage(sentNoLimit)).toMatch(/cancel some/i);
+    const received = new DelegationError("x", TOO_MANY_PENDING_INVITES_ID, undefined, { side: "received" });
+    expect(delegationErrorMessage(received)).toMatch(/must accept or refuse some/i);
+    // Same id from a plain pryv error (a client whose catalogue lacks it).
+    const plain = new Pryv.PryvError("x", { id: TOO_MANY_PENDING_INVITES_ID, message: "m", data: { side: "received" } });
+    expect(delegationErrorMessage(plain)).toMatch(/must accept or refuse some/i);
+  });
+
+  it("[DIBM2] daily creation limit: the limit and when to retry", () => {
+    const e = new DelegationError("x", TOO_MANY_ACCOUNTS_CREATED_ID, undefined, { limit: 20, retryAfterSeconds: 7200 });
+    expect(delegationErrorMessage(e)).toBe("This account created 20 accounts today, the most it may. Try again in 2 hours.");
+    const soon = new DelegationError("x", TOO_MANY_ACCOUNTS_CREATED_ID, undefined, { limit: 20, retryAfterSeconds: 90 });
+    expect(delegationErrorMessage(soon)).toMatch(/in 2 minutes\.$/);
+    expect(delegationErrorMessage(new DelegationError("x", TOO_MANY_ACCOUNTS_CREATED_ID))).toMatch(/try again later/i);
+  });
+
+  it("[DIBM3] invitation token refused, email held by another account", () => {
+    const token = new Pryv.PryvError("x", { id: INVITATION_TOKEN_INVALID_ID, message: "Invalid invitation token" });
+    expect(delegationErrorId(token)).toBe(INVITATION_TOKEN_INVALID_ID);
+    expect(delegationErrorMessage(token)).toMatch(/needs a valid invitation token/i);
+    const email = new Pryv.PryvError("x", { id: ITEM_ALREADY_EXISTS_ID, message: "m", data: { email: "a@b.c" } });
+    expect(delegationErrorMessage(email)).toMatch(/already uses this email/i);
+  });
+
+  it("[DIBM4] an expired invite asks for a new one", () => {
+    expect(delegationErrorMessage(err(errorIds.INVITE_EXPIRED))).toMatch(/invite you again/i);
   });
 });
 

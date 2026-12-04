@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, and whose
-`delegations.createAccount` records an unproved address as pending where registration requires a proved one.
+For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, whose
+`delegations.createAccount` records an unproved address as pending where registration requires a proved one and
+follows the platform's registration policy, and which bounds delegation invites and managed-account creations.
 
 ### Added
 
@@ -21,7 +22,32 @@ For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next t
   registration, open-pryv.io from 2.0.0-rc.99 creates the account with no email and mails a verification link to the
   address given; the success notice now says so (new texts `delegation.noticeManagedEmailPendingSent`,
   `delegation.noticeManagedEmailPendingNotSent`). It needs an `@pryv/delegation` that passes the core's
-  `emailStatus` on (the release after 3.22.0); with an earlier one, or an earlier core, the notice is as before.
+  `emailStatus` on (3.23.0, now the dependency); against an earlier core the notice is as before.
+- **Create a managed account: an invitation-token field, shown once the core asks for one.** From open-pryv.io
+  2.0.0-rc.99 `delegations.createAccount` follows the platform's registration policy: where registration needs an
+  invitation token, the core refuses a creation without a valid one (`400 invitationToken-invalid`). The form then
+  says so (new text `delegation.errInvitationTokenInvalid`) and shows an "Invitation token" field
+  (`delegation.invitationTokenLabel`, `delegation.invitationTokenHint`); the token is sent with the next try. The
+  platform does not tell beforehand whether a token is needed, so a first try without one is refused, and on such a
+  platform it counts toward the daily creation limit. The token goes through `@pryv/delegation` 3.23.0, which
+  forwards it.
+- **Messages for the delegation limits of open-pryv.io 2.0.0-rc.99:** an invite refused because the invited account
+  has too many invitations awaiting its answer, or because this account sent as many as it may (with the limit when
+  the core gives it), `delegation-too-many-pending-invites`; a managed-account creation past the daily limit, with
+  when to try again, `delegation-too-many-accounts-created`; an email another account already uses,
+  `409 item-already-exists` (the core answered it as a taken username before; like a refused token, it counts toward
+  the daily creation limit). New texts
+  `delegation.errTooManyInvitesReceived`, `errTooManyInvitesSent`, `errTooManyInvitesSentLimit`,
+  `errTooManyAccountsCreated`, `errTooManyAccountsCreatedRetry`, `errEmailTaken`.
+
+### Changed
+
+- **An expired invitation:** accepting one now reads "This invitation has expired: ask the account to invite you
+  again." and the list is reloaded, since from open-pryv.io 2.0.0-rc.99 the core removes the expired invite when it
+  refuses it (`410 delegation-invite-expired`).
+- **lib-js dependencies:** `pryv` ^3.23.0 (from ^3.20.0), `@pryv/delegation` ^3.23.0 (from ^3.20.0),
+  `@pryv/socket.io` ^3.23.0 (from ^3.13.0), `@pryv/cmc` ^3.27.0 (from ^3.24.0), the releases for open-pryv.io
+  2.0.0-rc.99.
 
 ## 0.43.0 - 2026-12-03
 

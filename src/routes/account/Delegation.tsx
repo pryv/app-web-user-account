@@ -4,7 +4,7 @@ import { RefreshCw, UserPlus, LogIn, X, Trash2, Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { tNodes } from "../../components/consent/tNodes";
 import { Pryv } from "../../lib/pryvClient";
-import { Delegation } from "../../lib/pryvClient";
+import { Delegation, delegationErrorIds } from "../../lib/pryvClient";
 import type { DelegateRecord, ControlledRecord } from "../../lib/pryvClient";
 import { Card, Button, Field, Alert, SectionLabel } from "../../components/ui";
 import { type PryvConnection } from "../../lib/session";
@@ -489,6 +489,8 @@ function AccountsIManage({
     setAcceptTarget(null);
     if (!res.ok) {
       setError(res.message);
+      // The core removes an expired invite when it refuses it: drop the row.
+      if (res.id === delegationErrorIds.INVITE_EXPIRED) await reload();
       return;
     }
     onNotice(t("delegation.noticeNowManaging", { username }));
