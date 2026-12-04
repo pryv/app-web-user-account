@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.44.0 - 2026-12-04
 
 For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, whose
 `delegations.createAccount` records an unproved address as pending where registration requires a proved one and
