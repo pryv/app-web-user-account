@@ -692,7 +692,8 @@ erasing it at once (open-pryv.io `account.autoDeletion.suspension.graceDays`,
 advertised as `features.autoDeletion.suspensionGraceDays`), the core refuses
 every call of the account with `403 account-suspended`. Whichever call meets
 it, and right after a sign-in (before any `returnURL` is followed), the app
-shows a suspended screen in place of its pages: the erasure date, a
+shows a suspended screen in place of its pages: the account's name (when
+the schedule carries `username`), the erasure date, a
 **Reactivate my account** button (`POST account/auto-deletion/reactivate`, no
 password; afterwards everything works again, and a deletion date the holder
 chose, which has passed, is removed), the line that the data can be

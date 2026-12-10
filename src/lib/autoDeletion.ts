@@ -123,6 +123,8 @@ export interface AutoDeletionState {
   transfer?: TransferRecord | null;
   /** Days the beneficiary has to claim the account once the transfer starts. */
   claimWindowDays?: number;
+  /** The account's own username (newer platforms; the view is answered to the account's own sessions). */
+  username?: string;
   /** The account is suspended before its erasure: locked until `eraseAt` unless reactivated. */
   suspended?: boolean;
   /** When it was suspended. */

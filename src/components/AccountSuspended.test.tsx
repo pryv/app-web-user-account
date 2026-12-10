@@ -116,6 +116,7 @@ describe("[ASUA] suspended screen", () => {
     const panel = await screen.findByTestId("account-suspended");
     await flush();
     expect(screen.queryByText("page")).toBeNull();
+    // No username in the view (an older platform): the account is not named.
     expect(panel.textContent).toContain("This account is suspended");
     expect(panel.textContent).toMatch(/will be erased on .*2030/);
     expect(panel.textContent).toContain("It was not used for the period set");
@@ -206,6 +207,15 @@ describe("[ASUA] suspended screen", () => {
     expect(screen.getByTestId("where").textContent).toBe("/signin");
     expect(localStorage.getItem("pryv.session.apiEndpoint")).toBeNull();
     expect(suspensionFor(API)).toBeNull();
+  });
+
+  it("[ASA11] the account is named when the platform gives its username, as plain text", async () => {
+    const v = view("inactivity") as { autoDeletion: Record<string, unknown> };
+    server.view = { autoDeletion: { ...v.autoDeletion, username: "<b>alice</b>" } };
+    noteSuspended(API, { eraseAt: ERASE_AT });
+    renderApp();
+    const heading = await screen.findByRole("heading", { name: "The account <b>alice</b> is suspended" });
+    expect(heading.querySelector("b")).toBeNull();
   });
 
   it("[ASA10] without a date from the platform the screen still explains", async () => {

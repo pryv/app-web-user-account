@@ -75,6 +75,8 @@ export function AccountSuspended({ connection, suspension }: { connection: PryvC
   }, [connection]);
 
   const eraseAt = view?.eraseAt ?? suspension.eraseAt;
+  // Named when the platform says whose account it is (an older one does not).
+  const username = typeof view?.username === "string" && view.username !== "" ? view.username : null;
   const dateSchedule = view?.effective?.mode === "date";
   // A delegate cannot reactivate a date the holder chose (the platform refuses it).
   const delegateOnDate = refused === "delegate" || (actingAs != null && dateSchedule);
@@ -140,7 +142,9 @@ export function AccountSuspended({ connection, suspension }: { connection: PryvC
   return (
     <Card>
       <div data-testid="account-suspended">
-        <h1 className="mb-4 text-2xl">{t("suspended.title")}</h1>
+        <h1 className="mb-4 text-2xl">
+          {username != null ? t("suspended.titleNamed", { username }) : t("suspended.title")}
+        </h1>
         <Alert tone="warning">
           {eraseAt != null ? t("suspended.body", { date: formatDate(eraseAt) }) : t("suspended.bodyNoDate")}
         </Alert>

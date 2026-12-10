@@ -186,6 +186,7 @@
   },
   "suspended": {
     "title": "This account is suspended",
+    "titleNamed": "The account {{username}} is suspended",
     "body": "It is suspended before its automatic deletion and will be erased on {{date}}. Until then, neither you nor any app can use it.",
     "bodyNoDate": "It is suspended before its automatic deletion and will be erased soon. Until then, neither you nor any app can use it.",
     "causeDate": "The deletion date chosen for it has passed.",

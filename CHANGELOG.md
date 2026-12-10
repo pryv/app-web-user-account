@@ -9,8 +9,8 @@ For the open-pryv.io release that can suspend an account before the erasure of i
 
 - **The suspended screen.** When any call of the session meets `403 account-suspended`, and right after a sign-in
   (password, second factor, third-party provider) before any `returnURL` is followed, the app shows a dedicated
-  screen in place of its pages (`src/components/AccountSuspended.tsx`, gated in the layout): the account is
-  suspended and will be erased on the date the core gives (`error.data.eraseAt`, or `eraseAt` of the schedule),
+  screen in place of its pages (`src/components/AccountSuspended.tsx`, gated in the layout): the account (named
+  when the schedule carries its `username`, "This account" from an older core) is suspended and will be erased on the date the core gives (`error.data.eraseAt`, or `eraseAt` of the schedule),
   why (a passed date, or the period without use), a **Reactivate my account** button, the line that the data can be
   downloaded only once the account is reactivated, and Sign out (and Back to the delegate's own account for a
   session acting for it). Reactivate calls `account.reactivate` (`POST account/auto-deletion/reactivate`, no

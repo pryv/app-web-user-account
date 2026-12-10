@@ -37,7 +37,7 @@ const NONE = {
   actions: ["delete"],
 };
 
-async function suspendedCore(page: Page, opts: { dateCleared?: boolean } = {}) {
+async function suspendedCore(page: Page, opts: { dateCleared?: boolean; named?: boolean } = {}) {
   const core = { suspended: true, reactivations: 0 };
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/reg.example.test/service/info", (route) =>
@@ -76,7 +76,14 @@ async function suspendedCore(page: Page, opts: { dateCleared?: boolean } = {}) {
       json({
         meta: META,
         autoDeletion: core.suspended
-          ? { ...NONE, effective: { source: "user", mode: "date", action: "delete" }, suspended: true, suspendedAt: ERASE_AT - 30 * 86400, eraseAt: ERASE_AT }
+          ? {
+              ...NONE,
+              ...(opts.named ? { username: "alice" } : {}),
+              effective: { source: "user", mode: "date", action: "delete" },
+              suspended: true,
+              suspendedAt: ERASE_AT - 30 * 86400,
+              eraseAt: ERASE_AT,
+            }
           : { ...NONE, suspended: false },
       }),
     ),
@@ -90,7 +97,7 @@ async function suspendedCore(page: Page, opts: { dateCleared?: boolean } = {}) {
 }
 
 test("a suspended account sees the suspended screen and reactivates it", async ({ page }) => {
-  const core = await suspendedCore(page, { dateCleared: true });
+  const core = await suspendedCore(page, { dateCleared: true, named: true });
   await page.addInitScript(
     ([endpoint, svc]) => {
       window.localStorage.setItem("pryv.session.apiEndpoint", endpoint);
@@ -101,7 +108,7 @@ test("a suspended account sees the suspended screen and reactivates it", async (
   await page.goto("/account/data");
 
   const panel = page.getByTestId("account-suspended");
-  await expect(panel).toContainText("This account is suspended");
+  await expect(panel.getByRole("heading", { name: "The account alice is suspended" })).toBeVisible();
   await expect(panel).toContainText("will be erased on Mar 17, 2030");
   await expect(panel).toContainText("The deletion date chosen for it has passed.");
   await expect(panel).toContainText("To download your data, reactivate the account first");
@@ -124,6 +131,8 @@ test("a sign-in returning to an app stays on the suspended screen; sign out leav
   await page.getByRole("button", { name: "Sign in" }).click();
 
   const panel = page.getByTestId("account-suspended");
+  // An older platform names no account: the generic title.
+  await expect(panel.getByRole("heading", { name: "This account is suspended" })).toBeVisible();
   await expect(panel).toContainText("will be erased on Mar 17, 2030");
   expect(new URL(page.url()).host).not.toBe("app.example.test");
 
