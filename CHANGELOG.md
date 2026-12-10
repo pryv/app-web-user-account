@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+For the open-pryv.io release that can suspend an account before the erasure of its automatic deletion
+(`account.autoDeletion.suspension.graceDays`, off by default).
+
+### Added
+
+- **The suspended screen.** When any call of the session meets `403 account-suspended`, and right after a sign-in
+  (password, second factor, third-party provider) before any `returnURL` is followed, the app shows a dedicated
+  screen in place of its pages (`src/components/AccountSuspended.tsx`, gated in the layout): the account is
+  suspended and will be erased on the date the core gives (`error.data.eraseAt`, or `eraseAt` of the schedule),
+  why (a passed date, or the period without use), a **Reactivate my account** button, the line that the data can be
+  downloaded only once the account is reactivated, and Sign out (and Back to the delegate's own account for a
+  session acting for it). Reactivate calls `account.reactivate` (`POST account/auto-deletion/reactivate`, no
+  password); the screen then says the account is active again, and, when the holder's own deletion date had passed
+  (`reactivated.dateCleared`), that it was removed and the platform's policy applies again; Continue returns to the
+  page. A delegate refused on a date the holder chose (`auto-deletion-delegate-refused`), an erasure already
+  started (`invalid-operation`, reason `erasure-in-progress`) and an account no longer suspended are said. The
+  schedule is read on its HTTP route (`GET account/auto-deletion`), which a suspended account still answers; the
+  batch call is refused. New texts `suspended.*`.
+- **Automatic deletion card:** on a platform with a grace period (`features.autoDeletion.suspensionGraceDays`), a
+  scheduled deletion adds that the account is suspended at the date and erased that many days later unless
+  reactivated (`data.autoDeletion.graceNote`); a transfer does not (it is never suspended). A schedule read as
+  suspended (`suspended`, `suspendedAt`, `eraseAt`) shows since and until when, without the form
+  (`data.autoDeletion.statusSuspended`).
+
+### Changed
+
+- A `403 account-suspended` is not a rejected session: the stored session is kept (its token is good), where a
+  revoked or expired token still drops it.
+
 ## 0.44.0 - 2026-12-04
 
 For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, whose

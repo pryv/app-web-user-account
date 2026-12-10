@@ -686,6 +686,26 @@ hand-off target defaults to
 own rebranded backup app point at it with the `VITE_BACKUP_WEBAPP_URL`
 build-time env var.
 
+**Suspended account (before an automatic deletion):** on a platform that
+suspends an account at the deadline of its automatic deletion instead of
+erasing it at once (open-pryv.io `account.autoDeletion.suspension.graceDays`,
+advertised as `features.autoDeletion.suspensionGraceDays`), the core refuses
+every call of the account with `403 account-suspended`. Whichever call meets
+it, and right after a sign-in (before any `returnURL` is followed), the app
+shows a suspended screen in place of its pages: the erasure date, a
+**Reactivate my account** button (`POST account/auto-deletion/reactivate`, no
+password; afterwards everything works again, and a deletion date the holder
+chose, which has passed, is removed), the line that the data can be
+downloaded only once the account is reactivated, and Sign out (Back to the
+delegate's own account for a session acting for it). A delegate may
+reactivate a schedule by inactivity, not a date the holder chose: the screen
+says only the holder can. The schedule is read on its own route
+(`GET account/auto-deletion`), the only reads a suspended account answers.
+The Automatic deletion card says, when the platform has a grace period, that
+the account is suspended at the date and erased that many days later. The
+texts are under `suspended.*` and `data.autoDeletion.graceNote` /
+`statusSuspended` in the catalog.
+
 **Sessions:** a successful sign-in is persisted in the browser
 (`localStorage`), so a returning user gets a "Continue as {username}" step
 instead of retyping credentials — with a "Not me — use another account"
