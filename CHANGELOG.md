@@ -31,6 +31,13 @@ For the open-pryv.io release that can suspend an account before the erasure of i
 - A `403 account-suspended` is not a rejected session: the stored session is kept (its token is good), where a
   revoked or expired token still drops it.
 
+### Fixed
+
+- **A wide app logo is no longer cropped on the consent screens** (issue 39). `AppIcon` drew every logo in a fixed
+  square with `object-cover`, so a word-mark (e.g. 1024x400) showed only its middle. The height stays fixed and the
+  width follows the logo up to a cap (`max-w-24`, `max-w-16` at the small size), with `object-contain`; square icons
+  look as before.
+
 ## 0.44.0 - 2026-12-04
 
 For open-pryv.io 2.0.0-rc.99, whose verification mails carry a short code next to the link, whose
