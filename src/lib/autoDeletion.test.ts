@@ -6,8 +6,11 @@ import {
   earliestDay,
   endOfLocalDayIso,
   getAutoDeletion,
+  getAutoDeletionView,
   inactivityPresets,
   paramsFor,
+  REACTIVATE_REASONS,
+  reactivateAccount,
   readAutoDeletionFeature,
   remindersFor,
   requiresPassword,
@@ -129,6 +132,7 @@ describe("[ADLB] automatic deletion rules", () => {
       userOverride: true,
       allowUserOptOut: false,
       mailAvailable: true,
+      suspensionGraceDays: 0,
     });
   });
 
@@ -230,5 +234,64 @@ describe("[ADLB] automatic deletion rules", () => {
     expect(err).toBeInstanceOf(AutoDeletionError);
     expect((err as AutoDeletionError).ids).toEqual([AUTO_DELETION_ERRORS.optOutNotAllowed, "invalid-operation"]);
     expect(calls[1]).toEqual([{ method: "account.setAutoDeletion", params: { mode: "never" } }]);
+  });
+
+  it("[ADL14] the grace period is read from service info (0 when absent or invalid)", () => {
+    const feature = (extra: Record<string, unknown>) =>
+      readAutoDeletionFeature({ features: { autoDeletion: { triggers: ["date"], actions: ["delete"], ...extra } } });
+    expect(feature({})?.suspensionGraceDays).toBe(0);
+    expect(feature({ suspensionGraceDays: 30 })?.suspensionGraceDays).toBe(30);
+    expect(feature({ suspensionGraceDays: -1 })?.suspensionGraceDays).toBe(0);
+    expect(feature({ suspensionGraceDays: "30" })?.suspensionGraceDays).toBe(0);
+    expect(feature({ suspensionGraceDays: 1.5 })?.suspensionGraceDays).toBe(0);
+  });
+
+  it("[ADL15] a suspended account is read and reactivated on the methods' own HTTP routes, never in a batch", async () => {
+    const calls: Array<{ verb: string; path: string; data?: unknown }> = [];
+    let reactivateReply: unknown = {
+      autoDeletion: { effective: { source: "operator", mode: "inactivity" }, setting: null, suspended: false },
+      reactivated: { dateCleared: true },
+    };
+    const conn = {
+      api: async () => {
+        throw new Error("no batch call expected");
+      },
+      get: async (path: string) => {
+        calls.push({ verb: "get", path });
+        return { autoDeletion: { effective: { source: "user", mode: "date" }, setting: null, suspended: true, suspendedAt: 100, eraseAt: 200 } };
+      },
+      post: async (path: string, data: unknown) => {
+        calls.push({ verb: "post", path, data });
+        return reactivateReply;
+      },
+    } as unknown as PryvConnection;
+
+    const view = await getAutoDeletionView(conn);
+    expect(view).toMatchObject({ suspended: true, suspendedAt: 100, eraseAt: 200 });
+    const res = await reactivateAccount(conn);
+    expect(res.dateCleared).toBe(true);
+    expect(res.autoDeletion?.suspended).toBe(false);
+    expect(calls).toEqual([
+      { verb: "get", path: "account/auto-deletion" },
+      { verb: "post", path: "account/auto-deletion/reactivate", data: {} },
+    ]);
+
+    // An inactivity schedule: nothing cleared.
+    reactivateReply = { autoDeletion: { effective: { source: "user", mode: "inactivity" } }, reactivated: { dateCleared: false } };
+    expect((await reactivateAccount(conn)).dateCleared).toBe(false);
+
+    // Refusals carry their id and reason.
+    reactivateReply = { error: { id: "invalid-operation", message: "This account is not suspended.", data: { reason: REACTIVATE_REASONS.notSuspended } } };
+    const notSuspended = await reactivateAccount(conn).catch((e: unknown) => e);
+    expect(notSuspended).toBeInstanceOf(AutoDeletionError);
+    expect((notSuspended as AutoDeletionError).reason).toBe(REACTIVATE_REASONS.notSuspended);
+    reactivateReply = { error: { id: AUTO_DELETION_ERRORS.delegateRefused, message: "no" } };
+    const delegate = (await reactivateAccount(conn).catch((e: unknown) => e)) as AutoDeletionError;
+    expect(delegate.has(AUTO_DELETION_ERRORS.delegateRefused)).toBe(true);
+  });
+
+  it("[ADL16] a client without plain HTTP calls is refused, not sent as a batch", async () => {
+    const conn = { api: async () => [] } as unknown as PryvConnection;
+    await expect(getAutoDeletionView(conn)).rejects.toBeInstanceOf(AutoDeletionError);
   });
 });

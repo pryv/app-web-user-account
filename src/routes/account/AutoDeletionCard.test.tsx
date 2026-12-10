@@ -117,6 +117,52 @@ describe("[ADCD] automatic deletion card", () => {
     expect(state.calls).toEqual([]);
   });
 
+  it("[ADC40] with a grace period, a deletion says the account is suspended first (nothing said without a schedule or a grace)", async () => {
+    state.serviceInfo = { features: { autoDeletion: { ...FEATURE, suspensionGraceDays: 30 } } };
+    state.autoDeletion = {
+      ...NONE,
+      effective: { source: "user", mode: "inactivity", inactivityDays: 365, action: "delete" },
+      setting: { mode: "inactivity", inactivityDays: 365, action: "delete" },
+      deadline: NOW + 300 * DAY,
+      deleteAt: NOW + 300 * DAY,
+    };
+    renderCard();
+    const status = await screen.findByTestId("auto-deletion-status");
+    expect(status.textContent).toContain("first suspended: nobody can use it any more, and it is erased 30 days later unless you reactivate it");
+    cleanup();
+
+    state.autoDeletion = NONE;
+    renderCard();
+    expect((await screen.findByTestId("auto-deletion-status")).textContent).not.toContain("first suspended");
+    cleanup();
+
+    // Without a grace period: unchanged.
+    state.serviceInfo = { features: { autoDeletion: FEATURE } };
+    state.autoDeletion = {
+      ...NONE,
+      effective: { source: "user", mode: "inactivity", inactivityDays: 365, action: "delete" },
+      setting: { mode: "inactivity", inactivityDays: 365, action: "delete" },
+      deleteAt: NOW + 300 * DAY,
+    };
+    renderCard();
+    expect((await screen.findByTestId("auto-deletion-status")).textContent).not.toContain("first suspended");
+  });
+
+  it("[ADC41] a suspended account: since when and until when, and no form", async () => {
+    state.serviceInfo = { features: { autoDeletion: { ...FEATURE, suspensionGraceDays: 30 } } };
+    state.autoDeletion = {
+      ...NONE,
+      effective: { source: "user", mode: "date", action: "delete" },
+      suspended: true,
+      suspendedAt: NOW - 2 * DAY,
+      eraseAt: NOW + 28 * DAY,
+    };
+    renderCard();
+    const status = await screen.findByTestId("auto-deletion-status");
+    expect(status.textContent).toMatch(/Your account is suspended since .+ and will be erased on .+, unless you reactivate it\./);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
   it("[ADC2] no schedule: says so, with last use and the export link", async () => {
     renderCard();
     expect(await screen.findByText("No automatic deletion is scheduled for your account.")).toBeTruthy();

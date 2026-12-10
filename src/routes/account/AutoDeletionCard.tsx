@@ -210,7 +210,7 @@ export default function AutoDeletionCard({ exportAnchorId }: { exportAnchorId: s
         {state == null && !loadError && <p className="text-sm text-muted">{t("common.loading")}</p>}
         {state != null && (
           <>
-            <Status state={state} />
+            <Status state={state} graceDays={feature.suspensionGraceDays} />
             <p className="mb-3 text-sm text-muted">{t("data.autoDeletion.activityHelp")}</p>
             <p className="mb-4 text-sm">
               <a
@@ -228,7 +228,7 @@ export default function AutoDeletionCard({ exportAnchorId }: { exportAnchorId: s
                 {t("data.autoDeletion.exportFirst")}
               </a>
             </p>
-            {delegate ? (
+            {state.suspended === true ? null : delegate ? (
               <p className="text-sm text-muted" data-testid="auto-deletion-delegate-note">
                 {t("data.autoDeletion.delegateNote")}
               </p>
@@ -711,13 +711,28 @@ function blockedKey(blocked: { reason: string; guard?: string }): string {
   return "data.autoDeletion.blocked";
 }
 
-/** The schedule in plain words. */
-function Status({ state }: { state: AutoDeletionState }) {
+/**
+ * The schedule in plain words. With a grace period (`graceDays`), a deletion
+ * suspends the account at its date and erases it that many days later; a
+ * suspended account says until when (the app shows the suspended screen
+ * anyway, as soon as a call meets the lock).
+ */
+function Status({ state, graceDays }: { state: AutoDeletionState; graceDays: number }) {
   const { t } = useTranslation();
   const eff = state.effective;
   const at = state.deleteAt ?? state.deadline ?? null;
   const scheduled = eff.source !== "none" && eff.mode !== "never";
   const lines: string[] = [];
+
+  if (state.suspended === true) {
+    return (
+      <div data-testid="auto-deletion-status">
+        <Alert tone="warning">
+          {t("data.autoDeletion.statusSuspended", { since: formatDate(state.suspendedAt ?? null), date: formatDate(state.eraseAt ?? null) })}
+        </Alert>
+      </div>
+    );
+  }
 
   // A transfer names its beneficiary; the platform keeps it on the holder's own setting.
   const transfer = eff.action === "transfer" ? state.setting?.transfer ?? null : null;
@@ -734,6 +749,10 @@ function Status({ state }: { state: AutoDeletionState }) {
         ? t(tr + "statusInactivity", { days: eff.inactivityDays, date: formatDate(at), email })
         : t(tr + "statusInactivityNoDate", { days: eff.inactivityDays, email }),
     );
+  }
+  // Transfers are never suspended: their claim window is the reprieve.
+  if (scheduled && eff.action !== "transfer" && graceDays > 0) {
+    lines.push(t("data.autoDeletion.graceNote", { count: graceDays }));
   }
   if (scheduled && transfer != null) {
     const windowDays = state.claimWindowDays;

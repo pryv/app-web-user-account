@@ -41,6 +41,12 @@ export interface AutoDeletionFeature {
   userOverride: boolean;
   allowUserOptOut: boolean;
   mailAvailable: boolean;
+  /**
+   * Days a deleted account stays suspended before it is erased (0: erased at
+   * the deadline). During them the account is locked and its holder can
+   * reactivate it.
+   */
+  suspensionGraceDays: number;
 }
 
 export interface AutoDeletionPolicy {
@@ -117,6 +123,19 @@ export interface AutoDeletionState {
   transfer?: TransferRecord | null;
   /** Days the beneficiary has to claim the account once the transfer starts. */
   claimWindowDays?: number;
+  /** The account is suspended before its erasure: locked until `eraseAt` unless reactivated. */
+  suspended?: boolean;
+  /** When it was suspended. */
+  suspendedAt?: number | null;
+  /** When it will be erased, unless reactivated before. */
+  eraseAt?: number | null;
+}
+
+/** `account.reactivate`: the schedule after the reactivation. */
+export interface ReactivationResult {
+  autoDeletion: AutoDeletionState | null;
+  /** The holder's own deletion date had passed and was removed (the platform's policy applies again). */
+  dateCleared: boolean;
 }
 
 /**
@@ -173,6 +192,17 @@ export const AUTO_DELETION_ERRORS = {
   delegateRefused: "auto-deletion-delegate-refused",
   /** A transfer field refused; `error.data.param` names it. */
   transferInvalid: "auto-deletion-transfer-invalid",
+  /** Any call of a suspended account but reading the schedule, reactivating and signing out. */
+  accountSuspended: "account-suspended",
+} as const;
+
+/**
+ * `error.data.reason` of the `invalid-operation` refusals of `account.reactivate`:
+ * the account is not suspended, or its erasure has already started.
+ */
+export const REACTIVATE_REASONS = {
+  notSuspended: "not-suspended",
+  erasureInProgress: "erasure-in-progress",
 } as const;
 
 /** The transfer fields a `transferInvalid` refusal may name, each with its own message. */
@@ -254,6 +284,10 @@ export function readAutoDeletionFeature(info: unknown): AutoDeletionFeature | nu
     userOverride: r.userOverride !== false,
     allowUserOptOut: r.allowUserOptOut !== false,
     mailAvailable: r.mailAvailable !== false,
+    suspensionGraceDays:
+      typeof r.suspensionGraceDays === "number" && Number.isInteger(r.suspensionGraceDays) && r.suspensionGraceDays > 0
+        ? r.suspensionGraceDays
+        : 0,
   };
 }
 
@@ -277,13 +311,60 @@ async function call<T>(conn: PryvConnection, method: string, params: unknown): P
     (T & { error?: undefined }) | { error: { id?: string; message?: string; data?: { id?: string; param?: string; reason?: string } } }
   >;
   if (res == null) throw new AutoDeletionError("", []);
-  if (res.error) {
-    const ids = [res.error.data?.id, res.error.id].filter((s): s is string => typeof s === "string" && s !== "");
-    const param = typeof res.error.data?.param === "string" ? res.error.data.param : null;
-    const reason = typeof res.error.data?.reason === "string" ? res.error.data.reason : null;
-    throw new AutoDeletionError(res.error.message ?? "", ids, param, reason);
-  }
+  if (res.error) throw refusal(res.error);
   return res as T;
+}
+
+type ApiErrorBody = { id?: string; message?: string; data?: { id?: string; param?: string; reason?: string } };
+
+function refusal(error: ApiErrorBody): AutoDeletionError {
+  const ids = [error.data?.id, error.id].filter((s): s is string => typeof s === "string" && s !== "");
+  const param = typeof error.data?.param === "string" ? error.data.param : null;
+  const reason = typeof error.data?.reason === "string" ? error.data.reason : null;
+  return new AutoDeletionError(error.message ?? "", ids, param, reason);
+}
+
+/**
+ * One call on the method's own HTTP route (`path` relative to the account's
+ * API): the only way a suspended account answers. Throws an
+ * `AutoDeletionError` on a refusal.
+ */
+async function http<T>(conn: PryvConnection, verb: "get" | "post", path: string): Promise<T> {
+  const fn = verb === "get" ? conn.get : conn.post;
+  if (typeof fn !== "function") throw new AutoDeletionError("this client cannot call " + path, []);
+  const body = (await (verb === "get" ? fn.call(conn, path, null) : fn.call(conn, path, {}))) as
+    | (T & { error?: undefined })
+    | { error: ApiErrorBody }
+    | null;
+  if (body == null || typeof body !== "object") throw new AutoDeletionError("", []);
+  if (body.error) throw refusal(body.error);
+  return body as T;
+}
+
+/**
+ * `account.getAutoDeletion` on its HTTP route (`GET account/auto-deletion`),
+ * which a suspended account still answers, unlike the batch call of
+ * `getAutoDeletion`.
+ */
+export async function getAutoDeletionView(conn: PryvConnection): Promise<AutoDeletionState> {
+  const res = await http<{ autoDeletion?: AutoDeletionState } & Partial<AutoDeletionState>>(conn, "get", "account/auto-deletion");
+  return (res.autoDeletion ?? res) as AutoDeletionState;
+}
+
+/**
+ * `account.reactivate` (`POST account/auto-deletion/reactivate`, no
+ * parameter, no password): lifts the suspension of the account. Refusals:
+ * `invalid-operation` with reason `not-suspended` or `erasure-in-progress`
+ * (`REACTIVATE_REASONS`), `auto-deletion-delegate-refused` for a delegate on a
+ * date the holder chose.
+ */
+export async function reactivateAccount(conn: PryvConnection): Promise<ReactivationResult> {
+  const res = await http<{ autoDeletion?: AutoDeletionState; reactivated?: { dateCleared?: unknown } }>(
+    conn,
+    "post",
+    "account/auto-deletion/reactivate",
+  );
+  return { autoDeletion: res.autoDeletion ?? null, dateCleared: res.reactivated?.dateCleared === true };
 }
 
 export async function getAutoDeletion(conn: PryvConnection): Promise<AutoDeletionState> {

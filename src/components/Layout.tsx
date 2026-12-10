@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { NO_BACK_TO, inPopupOrFrame, parseBackTo } from "../lib/backTo";
 import { Logo } from "../brand";
 import DelegatedSessionBanner from "./DelegatedSessionBanner";
+import { SuspensionGate } from "./AccountSuspended";
 import ThemeToggle from "./ThemeToggle";
 
 /**
@@ -42,7 +43,9 @@ export default function Layout({ children }: { children: ReactNode }) {
         className={`mx-auto px-4 py-8 ${wide ? "max-w-(--layout-account-max)" : "max-w-(--layout-narrow-max)"}`}
         data-layout={wide ? "wide" : "narrow"}
       >
-        {children}
+        {/* A suspended account (before its automatic deletion) sees the
+            suspended screen in place of every page, until reactivated. */}
+        <SuspensionGate>{children}</SuspensionGate>
       </main>
     </div>
   );

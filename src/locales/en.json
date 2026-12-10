@@ -184,6 +184,28 @@
       "memberships": "Group members"
     }
   },
+  "suspended": {
+    "title": "This account is suspended",
+    "body": "It is suspended before its automatic deletion and will be erased on {{date}}. Until then, neither you nor any app can use it.",
+    "bodyNoDate": "It is suspended before its automatic deletion and will be erased soon. Until then, neither you nor any app can use it.",
+    "causeDate": "The deletion date chosen for it has passed.",
+    "causeInactivity": "It was not used for the period set for its automatic deletion.",
+    "reactivateHint": "Reactivate it to keep it: everything works again at once, and its automatic deletion schedule starts again from today.",
+    "reactivateHintDate": "Reactivate it to keep it: everything works again at once. The deletion date that has passed is removed; you can choose a new one afterwards.",
+    "reactivate": "Reactivate my account",
+    "reactivating": "Reactivating…",
+    "exportHint": "To download your data, reactivate the account first, then start the export from Your data.",
+    "delegateDate": "The deletion date of this account was chosen by its holder: only the holder can reactivate it, signed in with their own account.",
+    "erasureStarted": "The erasure of this account has already started; it can no longer be reactivated.",
+    "errorFailed": "The account could not be reactivated: {{message}}",
+    "errorUnknown": "unknown error",
+    "doneTitle": "Your account is active again",
+    "done": "Everything works again. Its automatic deletion schedule starts again from today.",
+    "doneDateCleared": "Everything works again. The deletion date that had passed is removed, so the platform's policy applies again; you can choose a new date in Your data.",
+    "notSuspendedTitle": "This account is active",
+    "notSuspended": "This account is not suspended any more.",
+    "continue": "Continue"
+  },
   "profile": {
     "errLoadAccount": "Could not load account.",
     "emailUpdatedNotice": "Email updated.",
@@ -269,6 +291,9 @@
       "lastUsedByDelegate": "Last used by your delegate on {{date}}.",
       "nextReminder": "Next reminder email: {{date}}.",
       "minimumNotice": "The date was moved later so that you get enough notice after the first reminder email.",
+      "graceNote_one": "On that date your account is first suspended: nobody can use it any more, and it is erased {{count}} day later unless you reactivate it.",
+      "graceNote_other": "On that date your account is first suspended: nobody can use it any more, and it is erased {{count}} days later unless you reactivate it.",
+      "statusSuspended": "Your account is suspended since {{since}} and will be erased on {{date}}, unless you reactivate it.",
       "pausedNoEmail": "The schedule is paused: your account has no email address, so no reminder can be sent. Add an email address in your profile to resume it.",
       "blocked": "The deletion could not go ahead ({{reason}}). It will be tried again later.",
       "blockedInactivityUnavailable": "The schedule is suspended: this platform does not record account use at the moment, so a period without use cannot be measured. It starts again from the day it does.",

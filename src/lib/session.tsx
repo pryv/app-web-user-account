@@ -13,6 +13,7 @@ import {
   type PryvConnection,
 } from "./sessionStore";
 import { SessionContext } from "./useSession";
+import { clearSuspended, watchSuspension } from "./accountSuspension";
 
 // The session's types stay importable from here (extensions import
 // `PryvConnection` from this module); the reads live in ./sessionStore, the
@@ -42,6 +43,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   const setConnection = (c: PryvConnection | null, serviceInfoUrl?: string | null) => {
+    // A suspended account is reported by whichever call meets the lock.
+    watchSuspension(c);
+    if (connection && connection.apiEndpoint !== c?.apiEndpoint) clearSuspended(connection.apiEndpoint);
     clearStack();
     // Persist the resolved platform (param, else the deployment default) so a
     // session opened without the param survives a reload, and the
@@ -52,6 +56,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
 
   const actAs = (c: PryvConnection, who: ActingAs) => {
+    watchSuspension(c);
     // Nested hand-offs keep the first account to return to.
     let parentApi: string | null = null;
     let parentUsername = who.parentUsername;

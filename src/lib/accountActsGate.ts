@@ -10,6 +10,7 @@
 import type { NavigateFunction } from "react-router-dom";
 import { pendingAccountActs } from "../extensions/signInGate";
 import { loggableError } from "./apiError";
+import { noteSuspended, suspensionOfError } from "./accountSuspension";
 import { httpUrlOrNull } from "./safeRedirect";
 import { navigateTo, returnDecision, type ReturnOutcome } from "./returnTarget";
 import type { PryvConnection } from "./session";
@@ -139,6 +140,23 @@ export function resumeAfterAccountActs(navigate: NavigateFunction): void {
   });
 }
 
+/**
+ * Whether the account just signed in to is suspended (recorded for the
+ * suspended screen when it is). Any other failure says nothing: the sign-in
+ * goes on as before.
+ */
+async function suspendedOnSignIn(connection: PryvConnection): Promise<boolean> {
+  try {
+    await connection.accessInfo();
+    return false;
+  } catch (err: unknown) {
+    const info = suspensionOfError(err);
+    if (info == null) return false;
+    noteSuspended(connection.apiEndpoint, info);
+    return true;
+  }
+}
+
 /** `/auth` asks the gate itself once the request continues: no second check on the way there. */
 function gatesItself(target: SignedInTarget): boolean {
   return target.kind === "internal" && /^\/auth(\?|#|$)/.test(target.path);
@@ -155,6 +173,10 @@ export async function continueSignedIn(
   navigate: NavigateFunction,
   options: { replace?: boolean; state?: unknown } = {},
 ): Promise<void> {
+  // A suspended account goes nowhere: the suspended screen (SuspensionGate)
+  // takes the page over, as for any call that meets the lock, so an app the
+  // sign-in was returning to never receives a locked account.
+  if (await suspendedOnSignIn(connection)) return;
   const gate = gatesItself(target) ? null : await accountActsGate(connection, { target, ...options });
   if (gate) {
     navigate(gate, { replace: options.replace });

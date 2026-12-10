@@ -16,6 +16,7 @@ import {
   takeAccountActsResume,
 } from "./accountActsGate";
 import type { PryvConnection } from "./session";
+import { resetSuspensions, suspensionFor } from "./accountSuspension";
 
 const conn = { endpoint: "https://alice.core.test/" } as unknown as PryvConnection;
 const KEY = "pryv.accountActs.resume";
@@ -70,6 +71,35 @@ describe("[AAGT] sign-in gate", () => {
     await continueSignedIn(conn, { kind: "internal", path: "/auth?poll=p" }, navigate, { replace: true });
     expect(gate.pendingAccountActs).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith("/auth?poll=p", { replace: true });
+  });
+
+  it("[AAG12] a suspended account goes nowhere: the suspended screen takes over, other failures change nothing", async () => {
+    gate.pendingAccountActs.mockResolvedValue(null);
+    const suspendedConn = {
+      apiEndpoint: "https://tok@alice.core.test/",
+      endpoint: "https://alice.core.test/",
+      accessInfo: async () => {
+        throw Object.assign(new Error("getAccessInfo refused"), {
+          innerObject: { id: "account-suspended", data: { eraseAt: 1_900_000_000 } },
+        });
+      },
+    } as unknown as PryvConnection;
+    const navigate = vi.fn();
+    await continueSignedIn(suspendedConn, { kind: "external", href: "https://app.example.test/back" }, navigate);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(gate.pendingAccountActs).not.toHaveBeenCalled();
+    expect(suspensionFor(suspendedConn.apiEndpoint)).toEqual({ eraseAt: 1_900_000_000 });
+    resetSuspensions();
+
+    const unreachable = {
+      ...suspendedConn,
+      accessInfo: async () => {
+        throw new Error("network down");
+      },
+    } as unknown as PryvConnection;
+    await continueSignedIn(unreachable, { kind: "internal", path: "/account/profile" }, navigate);
+    expect(navigate).toHaveBeenCalledWith("/account/profile", {});
+    expect(suspensionFor(unreachable.apiEndpoint)).toBeNull();
   });
 
   it("[AAG9] a check with nothing pending clears a target left by an abandoned detour", async () => {

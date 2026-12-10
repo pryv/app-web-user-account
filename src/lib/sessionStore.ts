@@ -1,5 +1,6 @@
 import { Pryv } from "./pryvClient";
 import { getDefaultServiceInfoUrl } from "./deployedSettings";
+import { watchSuspension } from "./accountSuspension";
 
 /*
  * The persisted session: its shape, where it is kept in localStorage, and the
@@ -14,6 +15,9 @@ export interface PryvConnection {
   username(): Promise<string>;
   accessInfo(forceRefresh?: boolean): Promise<unknown>;
   api(calls: Array<{ method: string; params: unknown }>): Promise<unknown[]>;
+  /** A plain HTTP GET / POST on the account's API (path relative to it); resolves to the response body, error or not. */
+  get?(path: string, query?: Record<string, unknown> | null): Promise<unknown>;
+  post?(path: string, data: unknown): Promise<unknown>;
   /** The lib-js Service this connection was built from; `.info()` returns the
    *  service-info (used to read `features.mfa.methods` and the
    *  `features.emailVerification` flags). */
@@ -62,7 +66,7 @@ export function connectionFor(apiEndpoint: string | null): PryvConnection | null
     const serviceInfoUrl = localStorage.getItem(STORE_KEY_SERVICE) ?? getDefaultServiceInfoUrl();
     if (!apiEndpoint || !serviceInfoUrl) return null;
     const service = new Pryv.Service(serviceInfoUrl);
-    return new Pryv.Connection(apiEndpoint, service) as unknown as PryvConnection;
+    return watchSuspension(new Pryv.Connection(apiEndpoint, service) as unknown as PryvConnection);
   } catch {
     return null;
   }
