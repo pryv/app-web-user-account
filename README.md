@@ -894,9 +894,10 @@ like, configure your platform to point there.
    whoever else holds the link; a second browser or device opening the same
    link is told so and sent back to the app. A core without the feature
    ignores the header and the page decides as before. Once every auth page
-   of your platform sends the challenge (this app from the release that ships
-   it; never `app-web-auth3`; check each page in `access:trustedAuthUrls`),
-   you may set the core's `access:requireDecideProof: true` so that requests
+   of your platform sends the challenge (this app from 0.45.0, for
+   open-pryv.io 2.0.0-rc.106 or later; never `app-web-auth3`; check each page
+   in `access.trustedAuthUrls`), you may set the core's
+   `access.requireDecideProof: true` so that requests
    no page claimed cannot be decided at all.
 
 ### What still needs the legacy `app-web-auth3`

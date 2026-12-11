@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.45.0 - 2026-12-11
 
-For the open-pryv.io release that can suspend an account before the erasure of its automatic deletion
-(`account.autoDeletion.suspension.graceDays`, off by default).
+For open-pryv.io 2.0.0-rc.106, which can suspend an account before the erasure of its automatic deletion
+(`account.autoDeletion.suspension.graceDays`, off by default) and takes an optional decide proof on access requests.
 
 ### Added
 
@@ -42,7 +42,7 @@ For the open-pryv.io release that can suspend an account before the erasure of i
   no account is created without the request's external id); `400 decide-proof-required` shows `consent.decideProofRequired` and logs the id. A core
   without the feature echoes nothing and the page reads and decides exactly as before; when the read with the
   header fails at the network level (a proxy that refuses the header), it is made once more without it. Needed
-  before an operator turns on the core's `access:requireDecideProof`.
+  before an operator turns on the core's `access.requireDecideProof`.
 
 ### Changed
 
