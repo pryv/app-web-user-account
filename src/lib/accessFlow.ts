@@ -204,7 +204,8 @@ export function authPagePollUrl(pollUrl: string): string {
  * that does not allow the header), it is made once more without the header
  * and the page goes on unclaimed. A 409 `access-request-claimed` (another page
  * session opened the request) is an `AccessStateLoadError` with that id, see
- * `isClaimedElsewhere`.
+ * `isClaimedElsewhere`. A decided REFUSED / ERROR request, which the core
+ * serves with 403 and its state, is returned as that state.
  */
 export async function loadAccessState(pollUrl: string): Promise<AccessState> {
   const url = authPagePollUrl(pollUrl);
@@ -222,6 +223,20 @@ export async function loadAccessState(pollUrl: string): Promise<AccessState> {
     }
   } else {
     res = await fetch(url, { headers: { Accept: "application/json" } });
+  }
+  if (res.status === 403) {
+    // A decided REFUSED / ERROR request is served with 403 and its state
+    // (`{ status, reasonId, message }`): that is the outcome, not a failure.
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    const decided = body as AccessState | null;
+    if (decided?.status === "REFUSED" || decided?.status === "ERROR") return decided;
+    const id = (body as { error?: { id?: unknown } } | null)?.error?.id;
+    throw new AccessStateLoadError(403, typeof id === "string" ? id : undefined);
   }
   if (!res.ok) throw new AccessStateLoadError(res.status, await errorIdOf(res));
   const state = (await res.json()) as AccessState;

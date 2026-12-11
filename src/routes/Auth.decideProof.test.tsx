@@ -205,6 +205,24 @@ describe("[AUDP] /auth decide proof", () => {
     expect(core.posts[0].verifier).not.toBe(null);
   });
 
+  it("[AUD8] reopened after a refusal (the core's 403 with the state): the decided outcome, not a load error", async () => {
+    const core = await withRealAccessState();
+    renderAuth();
+    await signIn();
+    screen.getByRole("button", { name: /reject/i }).click();
+    await waitFor(() => expect(core.status()).toBe("REFUSED"));
+    cleanup();
+    flow.closeOrRedirect.mockClear();
+    _resetDecideProofMemoryForTest();
+    sessionStorage.clear(); // not this tab's own decision
+    renderAuth();
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+    expect(flow.closeOrRedirect.mock.calls[0][1]).toMatchObject({ status: "REFUSED" });
+    expect(await screen.findByText(/This request is complete/)).toBeTruthy();
+    expect(screen.queryByText(/Invalid data from Access server/)).toBe(null);
+    expect(screen.queryByText("sign-in-stub")).toBe(null);
+  });
+
   it("[AUD7] a second browser opening the link after the first: the card, and the first still decides", async () => {
     const core = await withRealAccessState();
     renderAuth();

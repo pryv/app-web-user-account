@@ -856,6 +856,26 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(verifierFor(POLL)).not.toBe(null);
   });
 
+  it("[AFD11] a decided REFUSED / ERROR request, read again (the core's 403 with its state), is that state, not a failure", async () => {
+    for (const status of ["REFUSED", "ERROR"] as const) {
+      _resetDecideProofMemoryForTest();
+      forget(POLL);
+      const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+      vi.stubGlobal("fetch", vi.fn(core.fetch));
+      await loadAccessState(POLL);
+      await updateAccessState(POLL, { status, reasonId: "REFUSED_BY_USER", message: "no" });
+      _resetDecideProofMemoryForTest(); // a reload
+      expect(await loadAccessState(POLL), status).toEqual({ status, reasonId: "REFUSED_BY_USER", message: "no" });
+    }
+    // A 403 that is not a decided state is still a failed read.
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ error: { id: "forbidden" } }), { status: 403 }),
+    ));
+    await expect(loadAccessState(POLL)).rejects.toMatchObject({ status: 403, errorId: "forbidden" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 403 })));
+    await expect(loadAccessState(POLL)).rejects.toMatchObject({ status: 403 });
+  });
+
   it("[AFD8] a claim whose answer was lost still decides: the stored verifier goes with the decision", async () => {
     const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
     const fetchMock = vi.fn(core.fetch).mockImplementationOnce(async (input, init) => {

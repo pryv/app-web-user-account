@@ -771,7 +771,7 @@ function AuthFlow({
   // already decided) there is nothing to continue: the page shows as usual.
   useEffect(() => {
     if (autoContinue !== "waiting" || accessState == null || continueWith == null) return;
-    if (!storedUsable || requestDone || accessState.status === "ACCEPTED" || accessState.status === "REFUSED") {
+    if (!storedUsable || requestDone || accessState.status === "ACCEPTED" || accessState.status === "REFUSED" || accessState.status === "ERROR") {
       setAutoContinue("off");
       return;
     }
@@ -926,8 +926,8 @@ function AuthFlow({
           setServiceInfo(info);
         }
         registerForLookup(typeof info?.register === "string" ? info.register : null);
-        // If the state is already ACCEPTED (re-open), short-circuit through close_or_redirect.
-        if (state.status === "ACCEPTED" || state.status === "REFUSED") {
+        // If the state is already decided (re-open), short-circuit through close_or_redirect.
+        if (state.status === "ACCEPTED" || state.status === "REFUSED" || state.status === "ERROR") {
           closeOrRedirect(query.pollUrl!, state, query.cli, closeFallback);
           // Show the complete card at once rather than the sign-in form
           // while the window closes or goes back.
