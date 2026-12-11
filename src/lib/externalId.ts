@@ -17,7 +17,7 @@
  *   before anything is granted in forced mode.
  */
 
-import { loadAccessState } from "./accessFlow";
+import { isClaimedElsewhere, loadAccessState } from "./accessFlow";
 import { getAllowedPlatforms } from "./deployedSettings";
 import { resolvePollPlatform } from "./pollPlatform";
 
@@ -173,6 +173,9 @@ export async function namespaceHolding(
  * a pending request, without an external id, or when the request cannot be
  * read. On a deployment restricted to some platforms, the poll URL must
  * belong to one of them before anything is fetched from it, as on `/auth`.
+ * The one failure passed on is the request having been opened by another
+ * browser or device (`isClaimedElsewhere`): the page cannot complete it, so
+ * it should say so rather than register without the request's external id.
  */
 export async function requestExternalIdFromSearch(search: string): Promise<RequestExternalId | null> {
   const p = new URLSearchParams(search);
@@ -185,7 +188,8 @@ export async function requestExternalIdFromSearch(search: string): Promise<Reque
     }
     const state = await loadAccessState(pollUrl);
     return state.status === "NEED_SIGNIN" ? externalIdOf(state) : null;
-  } catch {
+  } catch (err: unknown) {
+    if (isClaimedElsewhere(err)) throw err;
     return null;
   }
 }

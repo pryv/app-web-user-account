@@ -99,10 +99,10 @@ describe("[DPRF] decide proof: verifier, challenge, storage", () => {
   });
 
   it("[DPR5] forget drops the verifier and the binding of that poll URL only", async () => {
-    await proofFor(POLL);
+    const first = await proofFor(POLL);
     const other = await proofFor(OTHER);
-    markBound(POLL);
-    markBound(OTHER);
+    markBound(POLL, first!.verifier);
+    markBound(OTHER, other!.verifier);
     forget(POLL);
     expect(verifierFor(POLL)).toBe(null);
     expect(isBound(POLL)).toBe(false);

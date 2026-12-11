@@ -16,6 +16,7 @@ import { useSession } from "../lib/useSession";
 import { brand } from "../brand";
 import { usernameRules, isValidUsername, normalizeUsernameInput } from "../lib/username";
 import { registrationExternalId, requestExternalIdFromSearch, type RequestExternalId } from "../lib/externalId";
+import { isClaimedElsewhere } from "../lib/accessFlow";
 import {
   registrationRequiresVerifiedEmail,
   requestEmailChallenge,
@@ -82,9 +83,19 @@ export default function Register() {
   // account is linked to it at creation. Read again from the poll (the query
   // carries only the poll URL), kept in memory only, never rendered.
   const requestExternalId = useRef<Promise<RequestExternalId | null> | null>(null);
+  // That read was refused because another browser or device opened the
+  // request first: the page says so instead of the form (see /auth).
+  const [claimedElsewhere, setClaimedElsewhere] = useState(false);
+  const claimedElsewhereRef = useRef(false);
   useEffect(() => {
     requestExternalId.current = hasPendingAccessRequest(search)
-      ? requestExternalIdFromSearch(search)
+      ? requestExternalIdFromSearch(search).catch((err: unknown) => {
+          if (isClaimedElsewhere(err)) {
+            claimedElsewhereRef.current = true;
+            setClaimedElsewhere(true);
+          }
+          return null;
+        })
       : null;
   }, [search]);
 
@@ -170,6 +181,8 @@ export default function Register() {
       const { appId, serviceInfoUrl } = parseAuthParams(search);
       const service = getService(search);
       const externalId = (await requestExternalId.current) ?? null;
+      // Opened elsewhere: nothing is created (the card replaces the form).
+      if (claimedElsewhereRef.current) return;
       let externalIdNotLinked = false;
       if ((gateOn === true && emailProof != null) || externalId != null) {
         // The email proof and the external id ride on the create-account
@@ -294,6 +307,17 @@ export default function Register() {
   const signInPath = hasPendingAccessRequest(search)
     ? `/auth${accessRequestSearch(search)}`
     : `/signin${search}`;
+
+  if (claimedElsewhere && !done) {
+    return (
+      <Card>
+        <h1 className="mb-2 text-2xl">{t("register.title")}</h1>
+        <Alert tone="warning">
+          <span data-testid="decide-blocked">{t("consent.claimedElsewhere")}</span>
+        </Alert>
+      </Card>
+    );
+  }
 
   if (done) {
     return (

@@ -32,11 +32,10 @@ import {
   DECIDE_CHALLENGE_HEADER,
   DECIDE_CHALLENGE_METHOD,
   DECIDE_VERIFIER_HEADER,
+  decisionVerifierFor,
   forget as forgetDecideProof,
-  isBound,
   markBound,
   proofFor,
-  verifierFor,
 } from "./decideProof";
 
 export interface Permission {
@@ -226,7 +225,9 @@ export async function loadAccessState(pollUrl: string): Promise<AccessState> {
   }
   if (!res.ok) throw new AccessStateLoadError(res.status, await errorIdOf(res));
   const state = (await res.json()) as AccessState;
-  if (challenged && state?.decideChallengeMethod === DECIDE_CHALLENGE_METHOD) markBound(pollUrl);
+  if (challenged && proof != null && state?.decideChallengeMethod === DECIDE_CHALLENGE_METHOD) {
+    markBound(pollUrl, proof.verifier);
+  }
   return state;
 }
 
@@ -252,17 +253,20 @@ export interface AccessStateUpdateResult {
  * surfaced but `closeOrRedirect` runs in `finally` either way per the legacy
  * contract.
  *
- * When this page load's read bound the request (see `loadAccessState`), the
- * post carries `Pryv-Decide-Verifier`, to this same poll URL only; a decided
- * request no longer needs it, so it is forgotten. `invalid-decide-verifier`
- * (401) and `decide-proof-required` (400) come back in `errorId`.
+ * When the page holds a verifier for this poll URL (see `loadAccessState`),
+ * the post carries `Pryv-Decide-Verifier`, to this same poll URL only: the
+ * one a read of this page load was echoed for, else the stored one, so a claim
+ * whose answer was lost still decides (a core that did not bind the request
+ * ignores the header). A decided request no longer needs it, so it is
+ * forgotten. `invalid-decide-verifier` (401) and `decide-proof-required`
+ * (400) come back in `errorId`.
  */
 export async function updateAccessState(
   pollUrl: string,
   state: Partial<AccessState>,
 ): Promise<AccessStateUpdateResult> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
-  const verifier = isBound(pollUrl) ? verifierFor(pollUrl) : null;
+  const verifier = decisionVerifierFor(pollUrl);
   if (verifier != null) headers[DECIDE_VERIFIER_HEADER] = verifier;
   const res = await fetch(pollUrl, {
     method: "POST",

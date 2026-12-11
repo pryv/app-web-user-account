@@ -716,7 +716,7 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(verifierFor(POLL)).toBe(null);
   });
 
-  it("[AFD2] a read whose fetch rejects is made once more without the header: unclaimed, decided as before", async () => {
+  it("[AFD2] a read whose fetch rejects is made once more without the header: unclaimed, decided as before (the stored verifier ignored)", async () => {
     const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
     const fetchMock = vi
       .fn(core.fetch)
@@ -731,8 +731,10 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(sent(1).get("Pryv-Decide-Challenge")).toBe(null);
     expect(state.decideChallengeMethod).toBeUndefined();
     expect(core.claimed()).toBe(null);
+    const stored = verifierFor(POLL);
     await updateAccessState(POLL, { status: "REFUSED" });
-    expect(core.posts[0].verifier).toBe(null);
+    // Sent to that poll URL (the claim may have landed); the unclaimed request ignores it.
+    expect(core.posts[0].verifier).toBe(stored);
     expect(core.status()).toBe("REFUSED");
 
     // Both attempts failing: the second error is the one thrown.
@@ -743,7 +745,7 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     await expect(loadAccessState(POLL)).rejects.toThrow("offline");
   });
 
-  it("[AFD3] a core without the feature: no echo, and no verifier on any decision", async () => {
+  it("[AFD3] a core without the feature: no echo, the verifier it ignores, every decision taken as before", async () => {
     for (const status of ["ACCEPTED", "REFUSED", "ERROR"] as const) {
       _resetDecideProofMemoryForTest();
       forget(POLL);
@@ -753,7 +755,6 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
       expect(core.reads[0].challenge, status).not.toBe(null);
       expect(state.decideChallengeMethod, status).toBeUndefined();
       expect(await updateAccessState(POLL, { status }), status).toEqual({ status: 200 });
-      expect(core.posts[0].verifier, status).toBe(null);
       expect(core.status(), status).toBe(status);
     }
   });
@@ -794,22 +795,11 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(isClaimedElsewhere(new Error("x"))).toBe(false);
   });
 
-  it("[AFD6] a decision without the verifier (lost) or on a core requiring the proof comes back as its error id", async () => {
-    const store = new Map<string, string>();
-    vi.stubGlobal("localStorage", {
-      get length() {
-        return store.size;
-      },
-      key: (i: number) => [...store.keys()][i] ?? null,
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    });
+  it("[AFD6] a decision without the verifier of the claim, or on a core requiring the proof, comes back as its error id", async () => {
     const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
     vi.stubGlobal("fetch", vi.fn(core.fetch));
-    await loadAccessState(POLL);
-    // The site data was cleared: the verifier is gone, this page load's binding is not.
-    store.clear();
+    // Another page session claimed it; this one holds no verifier for it.
+    await core.fetch(POLL, { headers: { "Pryv-Decide-Challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" } });
     const result = await updateAccessState(POLL, { status: "ACCEPTED" });
     expect(result).toMatchObject({ status: 401, errorId: "invalid-decide-verifier" });
     expect(core.posts[0].verifier).toBe(null);
@@ -835,5 +825,44 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({ status: 200 });
     expect(core.posts[0].verifier).toBe(verifier);
     expect(core.status()).toBe("ACCEPTED");
+  });
+
+  it("[AFD8] a claim whose answer was lost still decides: the stored verifier goes with the decision", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    const fetchMock = vi.fn(core.fetch).mockImplementationOnce(async (input, init) => {
+      await core.fetch(input, init); // the core binds the request...
+      throw new TypeError("Failed to fetch"); // ...and the answer never arrives
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const state = await loadAccessState(POLL);
+    expect(state.decideChallengeMethod).toBeUndefined();
+    expect(core.claimed()).not.toBe(null);
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({ status: 200 });
+    expect(await challengeOf(core.posts[0].verifier!)).toBe(core.claimed());
+    expect(core.status()).toBe("ACCEPTED");
+  });
+
+  it("[AFD9] the decision sends the verifier the echo was obtained with, even when another tab stored its own since", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      get length() {
+        return store.size;
+      },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    vi.stubGlobal("fetch", vi.fn(core.fetch));
+    await loadAccessState(POLL);
+    const mine = verifierFor(POLL);
+    // A second tab of the same browser raced and wrote its own verifier.
+    const theirs = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    store.set("decide-proof:" + POLL, JSON.stringify({ verifier: theirs, expiresAt: Date.now() + 60000 }));
+    expect(verifierFor(POLL)).toBe(theirs);
+    expect(await updateAccessState(POLL, { status: "REFUSED" })).toEqual({ status: 200 });
+    expect(core.posts[0].verifier).toBe(mine);
+    expect(core.status()).toBe("REFUSED");
   });
 });

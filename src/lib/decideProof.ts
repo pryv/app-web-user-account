@@ -11,6 +11,11 @@
  * accept or refuse in the user's place. A core without the feature ignores the
  * header and echoes nothing: the page then decides as before.
  *
+ * A decision sends the verifier whenever the page holds one for that poll
+ * URL, echo seen or not: when the claim's answer was lost (the read retried
+ * without the header) the request may still be bound, and a core that did not
+ * bind it ignores the header.
+ *
  * The verifier is kept per poll URL (the full URL, and sent to that URL only)
  * in localStorage, with the request's maximum life (1 h), so the flow survives
  * a reload and a password-reset or verification link opened in another tab. It
@@ -51,8 +56,12 @@ interface StoredProof {
 
 /** Used when localStorage cannot be: lost with the page. */
 const memory = new Map<string, StoredProof>();
-/** Poll URLs whose read in this page load echoed the challenge (the request is bound). */
-const bound = new Set<string>();
+/**
+ * Poll URLs whose read in this page load echoed the challenge, with the
+ * verifier of that challenge: the one a decision sends, even if another tab
+ * has since stored its own for the same URL.
+ */
+const bound = new Map<string, string>();
 
 function keyOf(pollUrl: string): string {
   let url = pollUrl;
@@ -64,17 +73,30 @@ function keyOf(pollUrl: string): string {
   return STORE_PREFIX + url;
 }
 
+/** The probe's verdict, once per page load (per storage object). */
+let probed: { from: unknown; storage: Storage | null } | null = null;
+
 function storage(): Storage | null {
+  let s: Storage | undefined;
   try {
-    const s = globalThis.localStorage;
-    if (s == null) return null;
-    const probe = STORE_PREFIX + "probe";
-    s.setItem(probe, "1");
-    s.removeItem(probe);
-    return s;
+    s = globalThis.localStorage;
   } catch {
-    return null;
+    s = undefined;
   }
+  if (probed != null && probed.from === s) return probed.storage;
+  let usable: Storage | null = null;
+  if (s != null) {
+    try {
+      const probe = STORE_PREFIX + "probe";
+      s.setItem(probe, "1");
+      s.removeItem(probe);
+      usable = s;
+    } catch {
+      usable = null;
+    }
+  }
+  probed = { from: s, storage: usable };
+  return usable;
 }
 
 function parse(raw: string | null): StoredProof | null {
@@ -218,9 +240,9 @@ export function forget(pollUrl: string): void {
   bound.delete(key);
 }
 
-/** The core echoed the challenge for this poll URL: decisions must carry the verifier. */
-export function markBound(pollUrl: string): void {
-  bound.add(keyOf(pollUrl));
+/** The core echoed the challenge of `verifier` for this poll URL: decisions must carry it. */
+export function markBound(pollUrl: string, verifier: string): void {
+  bound.set(keyOf(pollUrl), verifier);
 }
 
 /** Whether a read of this page load bound the request at this poll URL to our challenge. */
@@ -228,8 +250,19 @@ export function isBound(pollUrl: string): boolean {
   return bound.has(keyOf(pollUrl));
 }
 
+/**
+ * The verifier a decision on this poll URL sends: the one a read of this page
+ * load was echoed for, else the stored one (a claim whose answer was lost
+ * still binds the request; a core that did not bind it ignores the header).
+ * Null when there is none.
+ */
+export function decisionVerifierFor(pollUrl: string): string | null {
+  return bound.get(keyOf(pollUrl)) ?? verifierFor(pollUrl);
+}
+
 /** Tests: forget what a page load keeps in memory (stands for a reload). */
 export function _resetDecideProofMemoryForTest(): void {
   memory.clear();
   bound.clear();
+  probed = null;
 }

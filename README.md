@@ -888,7 +888,8 @@ like, configure your platform to point there.
    request on its first read (`Pryv-Decide-Challenge`, the SHA-256 of a
    verifier it keeps in `localStorage` under `decide-proof:<poll URL>` for at
    most an hour) and sends the verifier with its decision
-   (`Pryv-Decide-Verifier`). On a core that supports it, a request this page
+   (`Pryv-Decide-Verifier`, to that poll URL only; a core that did not bind
+   the request ignores it). On a core that supports it, a request this page
    opened can then be accepted or refused only by this page session, not by
    whoever else holds the link; a second browser or device opening the same
    link is told so and sent back to the app. A core without the feature

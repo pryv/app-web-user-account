@@ -32,6 +32,7 @@ vi.mock("pryv", () => ({ default: { Service: class {} } }));
 
 import Register from "./Register";
 import { SessionProvider } from "../lib/session";
+import { AccessStateLoadError } from "../lib/accessFlow";
 
 const POLL = "https://core.test/reg/access/k1";
 const SI = "https://core.test/reg/service/info";
@@ -151,6 +152,23 @@ describe("[RGXI] register with an external id on the access request", () => {
     await screen.findByTestId("landed");
     expect(service.createUser).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/users"))).toHaveLength(0);
+  });
+
+  it("[RGXI6] a request another browser or device opened first: the card in place of the form, nothing created", async () => {
+    flow.loadAccessState.mockRejectedValue(new AccessStateLoadError(409, "access-request-claimed"));
+    renderAt(ENTRY);
+    expect((await screen.findByTestId("decide-blocked")).textContent).toMatch(/already opened in another browser or device/);
+    expect(screen.queryByLabelText("Username")).toBeNull();
+    expect(service.createUser).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/users"))).toHaveLength(0);
+  });
+
+  it("[RGXI7] (guard) any other failed read registers as before, without an external id", async () => {
+    flow.loadAccessState.mockRejectedValue(new AccessStateLoadError(400, "unknown-access-key"));
+    renderAt(ENTRY);
+    await fillAndSubmit();
+    await screen.findByTestId("landed");
+    expect(service.createUser).toHaveBeenCalledTimes(1);
   });
 
   it("[RGXI3] (guard) without an access request the poll is not read", async () => {
