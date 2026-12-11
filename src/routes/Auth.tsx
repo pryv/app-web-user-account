@@ -108,6 +108,7 @@ import {
   deriveServiceInfoUrlFromPollUrl,
   buildAcceptedState,
   createHandoffSecret,
+  isClaimedElsewhere,
   type AccessState,
   type AccessStateUpdateResult,
   type Permission,
@@ -120,6 +121,7 @@ import {
   CONSENT_CHECK_UNAVAILABLE,
   EXTERNAL_ID_CHECK_UNAVAILABLE,
 } from "../lib/consentRefusal";
+import { DECIDE_PROOF_REQUIRED, INVALID_DECIDE_VERIFIER } from "../lib/decideProof";
 
 const APP_ID = ACCOUNT_APP_ID;
 
@@ -454,6 +456,11 @@ function AuthFlow({
   // The request was decided in this tab and the server has since forgotten it,
   // or it was decided and the window could not be closed.
   const [requestDone, setRequestDone] = useState(false);
+  // The request cannot be decided from this page (lib/decideProof): "claimed",
+  // another browser or device opened it first (or this page lost its proof);
+  // "proof-required", the core takes decisions only from a page that claimed
+  // the request, which this one could not.
+  const [decideBlocked, setDecideBlocked] = useState<"claimed" | "proof-required" | null>(null);
   // After the decision: a tab the page cannot close goes back to the app when
   // it gave a way back (`backUrl`), else shows the complete card.
   const closeFallback = { backUrl: parseBackTo(search).url, onStillOpen: () => setRequestDone(true), next: null };
@@ -929,6 +936,12 @@ function AuthFlow({
       } catch (err: unknown) {
         registerForLookup(null);
         if (cancelled) return;
+        // Another browser or device opened this request first: no sign-in
+        // form for a request this page could not decide.
+        if (isClaimedElsewhere(err)) {
+          setDecideBlocked("claimed");
+          return;
+        }
         // Reloaded after this tab decided the request and the server has
         // since forgotten it: that is completion, not an error.
         if ((err as { status?: number })?.status === 400 && wasRequestDone(query.pollUrl!)) {
@@ -1247,7 +1260,11 @@ function AuthFlow({
         result = { status: 503, errorId: unavailable, reason: "retry-failed" };
       }
     }
-    if (result.status >= 400) return result;
+    if (result.status >= 400) {
+      // The caller still cleans up and logs; the card replaces the page.
+      blockedDecision(result);
+      return result;
+    }
     markRequestDone(query.pollUrl);
     // The delegate token has done its job: drop it before handing over.
     if (grantFor != null || hint != null) setPersonalToken(null);
@@ -1345,6 +1362,26 @@ function AuthFlow({
     console.warn(refusalLogLine(result));
     const text = consentRefusalText(result);
     return t(text.key, text.values);
+  }
+
+  /**
+   * A decision the core refused for want of the decide proof
+   * (lib/decideProof): the request is still pending, and this page cannot
+   * decide it. `invalid-decide-verifier`: it is bound to another page session,
+   * or this one lost its verifier. `decide-proof-required`: the core takes
+   * decisions only from a page that claimed the request. Shows the matching
+   * card in place of the flow; true when it did.
+   */
+  function blockedDecision(result: AccessStateUpdateResult): boolean {
+    if (result.errorId === INVALID_DECIDE_VERIFIER) {
+      setDecideBlocked("claimed");
+      return true;
+    }
+    if (result.errorId === DECIDE_PROOF_REQUIRED) {
+      setDecideBlocked("proof-required");
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -1669,7 +1706,12 @@ function AuthFlow({
       message,
     };
     try {
-      await updateAccessState(query.pollUrl, refused);
+      const result = await updateAccessState(query.pollUrl, refused);
+      if (blockedDecision(result)) {
+        // Not decided: nothing to hand over, the card says what to do.
+        console.warn(refusalLogLine(result));
+        return;
+      }
       markRequestDone(query.pollUrl);
     } catch {
       /* close anyway per legacy contract */
@@ -1684,6 +1726,20 @@ function AuthFlow({
       <Card>
         <h1 className="mb-2 text-2xl">{t("consent.title")}</h1>
         <Alert>{initError}</Alert>
+      </Card>
+    );
+  }
+
+  // The way back to the app stays in the header (Layout's back link).
+  if (decideBlocked != null) {
+    return (
+      <Card>
+        <h1 className="mb-2 text-2xl">{t("consent.title")}</h1>
+        <Alert tone="warning">
+          <span data-testid="decide-blocked">
+            {t(decideBlocked === "claimed" ? "consent.claimedElsewhere" : "consent.decideProofRequired")}
+          </span>
+        </Alert>
       </Card>
     );
   }

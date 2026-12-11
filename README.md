@@ -884,6 +884,19 @@ like, configure your platform to point there.
    [Theming](#theming).
 4. **Sanity-check** with the bundled E2E tests against your deploy:
    `npm install && npm run e2e`.
+5. **Decide proof (optional, recommended).** `/auth` claims each access
+   request on its first read (`Pryv-Decide-Challenge`, the SHA-256 of a
+   verifier it keeps in `localStorage` under `decide-proof:<poll URL>` for at
+   most an hour) and sends the verifier with its decision
+   (`Pryv-Decide-Verifier`). On a core that supports it, a request this page
+   opened can then be accepted or refused only by this page session, not by
+   whoever else holds the link; a second browser or device opening the same
+   link is told so and sent back to the app. A core without the feature
+   ignores the header and the page decides as before. Once every auth page
+   of your platform sends the challenge (this app from the release that ships
+   it; never `app-web-auth3`; check each page in `access:trustedAuthUrls`),
+   you may set the core's `access:requireDecideProof: true` so that requests
+   no page claimed cannot be decided at all.
 
 ### What still needs the legacy `app-web-auth3`
 

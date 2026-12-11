@@ -9,9 +9,13 @@ import {
   buildAcceptedState,
   createHandoffSecret,
   updateAppAccess,
+  isClaimedElsewhere,
+  AccessStateLoadError,
   type AccessState,
 } from "./accessFlow";
 import { _setDeployedSettingsForTest } from "./deployedSettings";
+import { _resetDecideProofMemoryForTest, challengeOf, forget, verifierFor } from "./decideProof";
+import { mockDecideCore } from "../test/decideCore";
 
 /**
  * closeOrRedirect navigates to a query-supplied URL (`returnURL`). These guard against open-redirect / javascript:-scheme XSS
@@ -670,5 +674,166 @@ describe("[CHN] closeOrRedirect continues to the hand-off page", () => {
     closeOrRedirect("https://poll", { status: "ACCEPTED" } as AccessState, false, { backUrl: null, next: null });
     expect(closed).toBe(true);
     expect(replaced).toBe(null);
+  });
+});
+
+/**
+ * The decide proof on the wire (lib/decideProof), against a stand-in core
+ * that applies the contract: the page's first read claims the request with
+ * `Pryv-Decide-Challenge`, and once the core echoed it, every decision
+ * carries `Pryv-Decide-Verifier`, to that poll URL only. A core from before
+ * the feature echoes nothing, and the page then decides exactly as before.
+ */
+describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
+  const POLL = "https://core.test/reg/access/dp1";
+  const PENDING = { requestingAppId: "app", requestedPermissions: [] };
+
+  beforeEach(() => {
+    _resetDecideProofMemoryForTest();
+    forget(POLL);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    _resetDecideProofMemoryForTest();
+  });
+
+  it("[AFD1] the read sends the challenge; after the echo the decision carries the verifier and decides", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    vi.stubGlobal("fetch", vi.fn(core.fetch));
+    const state = await loadAccessState(POLL);
+    expect(state.status).toBe("NEED_SIGNIN");
+    expect(state.decideChallengeMethod).toBe("S256");
+    expect(core.reads[0].url).toBe(POLL + "?authPage=1");
+    expect(core.reads[0].challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(core.claimed()).toBe(core.reads[0].challenge);
+
+    const verifier = verifierFor(POLL);
+    expect(await challengeOf(verifier!)).toBe(core.claimed());
+    expect(await updateAccessState(POLL, { status: "ACCEPTED", username: "alice", token: "t" })).toEqual({ status: 200 });
+    expect(core.posts).toEqual([{ url: POLL, verifier, status: "ACCEPTED", answer: 200 }]);
+    expect(core.status()).toBe("ACCEPTED");
+    // Decided: the verifier is no longer kept.
+    expect(verifierFor(POLL)).toBe(null);
+  });
+
+  it("[AFD2] a read whose fetch rejects is made once more without the header: unclaimed, decided as before", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    const fetchMock = vi
+      .fn(core.fetch)
+      .mockImplementationOnce(async () => {
+        throw new TypeError("Failed to fetch");
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    const state = await loadAccessState(POLL);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const sent = (i: number) => new Headers((fetchMock.mock.calls[i][1] as RequestInit).headers);
+    expect(sent(0).get("Pryv-Decide-Challenge")).not.toBe(null);
+    expect(sent(1).get("Pryv-Decide-Challenge")).toBe(null);
+    expect(state.decideChallengeMethod).toBeUndefined();
+    expect(core.claimed()).toBe(null);
+    await updateAccessState(POLL, { status: "REFUSED" });
+    expect(core.posts[0].verifier).toBe(null);
+    expect(core.status()).toBe("REFUSED");
+
+    // Both attempts failing: the second error is the one thrown.
+    _resetDecideProofMemoryForTest();
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("offline");
+    }));
+    await expect(loadAccessState(POLL)).rejects.toThrow("offline");
+  });
+
+  it("[AFD3] a core without the feature: no echo, and no verifier on any decision", async () => {
+    for (const status of ["ACCEPTED", "REFUSED", "ERROR"] as const) {
+      _resetDecideProofMemoryForTest();
+      forget(POLL);
+      const core = mockDecideCore({ pollUrl: POLL, pending: PENDING, knowsProof: false });
+      vi.stubGlobal("fetch", vi.fn(core.fetch));
+      const state = await loadAccessState(POLL);
+      expect(core.reads[0].challenge, status).not.toBe(null);
+      expect(state.decideChallengeMethod, status).toBeUndefined();
+      expect(await updateAccessState(POLL, { status }), status).toEqual({ status: 200 });
+      expect(core.posts[0].verifier, status).toBe(null);
+      expect(core.status(), status).toBe(status);
+    }
+  });
+
+  it("[AFD4] the verifier goes to the bound poll URL only, never to another request or host", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    const posted: Array<{ url: string; verifier: string | null }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posted.push({ url: String(input), verifier: new Headers(init.headers).get("Pryv-Decide-Verifier") });
+      }
+      return core.fetch(input, init);
+    }));
+    await loadAccessState(POLL);
+    for (const other of ["https://core.test/reg/access/dp2", "https://evil.test/reg/access/dp1"]) {
+      await updateAccessState(other, { status: "REFUSED" });
+    }
+    expect(posted.map((p) => p.verifier)).toEqual([null, null]);
+    expect(core.status()).toBe("NEED_SIGNIN");
+  });
+
+  it("[AFD5] another page session reading a claimed request gets the typed claimed-elsewhere error", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    vi.stubGlobal("fetch", vi.fn(core.fetch));
+    await loadAccessState(POLL);
+    const first = core.claimed();
+    // Another browser: none of this page's verifier.
+    _resetDecideProofMemoryForTest();
+    forget(POLL);
+    const err = await loadAccessState(POLL).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AccessStateLoadError);
+    expect(err).toMatchObject({ status: 409, errorId: "access-request-claimed" });
+    expect(isClaimedElsewhere(err)).toBe(true);
+    expect(core.claimed()).toBe(first);
+    // Other failed reads are not that.
+    expect(isClaimedElsewhere(new AccessStateLoadError(400, "unknown-access-key"))).toBe(false);
+    expect(isClaimedElsewhere(new AccessStateLoadError(409))).toBe(false);
+    expect(isClaimedElsewhere(new Error("x"))).toBe(false);
+  });
+
+  it("[AFD6] a decision without the verifier (lost) or on a core requiring the proof comes back as its error id", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      get length() {
+        return store.size;
+      },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    vi.stubGlobal("fetch", vi.fn(core.fetch));
+    await loadAccessState(POLL);
+    // The site data was cleared: the verifier is gone, this page load's binding is not.
+    store.clear();
+    const result = await updateAccessState(POLL, { status: "ACCEPTED" });
+    expect(result).toMatchObject({ status: 401, errorId: "invalid-decide-verifier" });
+    expect(core.posts[0].verifier).toBe(null);
+    expect(core.status()).toBe("NEED_SIGNIN");
+
+    const strict = mockDecideCore({ pollUrl: POLL, pending: PENDING, requireProof: true });
+    vi.stubGlobal("fetch", vi.fn(strict.fetch));
+    expect(await updateAccessState(POLL, { status: "REFUSED" })).toMatchObject({ status: 400, errorId: "decide-proof-required" });
+    expect(strict.status()).toBe("NEED_SIGNIN");
+  });
+
+  it("[AFD7] a refused decision keeps the verifier, so the retry still proves", async () => {
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    const fetchMock = vi.fn(core.fetch);
+    vi.stubGlobal("fetch", fetchMock);
+    await loadAccessState(POLL);
+    const verifier = verifierFor(POLL);
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify({ error: { id: "consent-check-unavailable" } }), { status: 503 }),
+    );
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toMatchObject({ status: 503 });
+    expect(verifierFor(POLL)).toBe(verifier);
+    expect(await updateAccessState(POLL, { status: "ACCEPTED" })).toEqual({ status: 200 });
+    expect(core.posts[0].verifier).toBe(verifier);
+    expect(core.status()).toBe("ACCEPTED");
   });
 });

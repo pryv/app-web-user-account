@@ -720,6 +720,8 @@
     "refusalOther": "The access could not be handed over to this app. Please try again, or start again from the app. ({{detail}})",
     "errorTickOne": "Tick at least one permission, or refuse the request.",
     "requestComplete": "This request is complete. You can close this window.",
+    "claimedElsewhere": "This sign-in link was already opened in another browser or device. Go back to the app and start again.",
+    "decideProofRequired": "This request cannot be completed here. Go back to the app and start again; if it happens again, contact the platform's support.",
     "grantHeading": "Grant {{app}} access to:",
     "grantUnavailable": "{{username}} is not an account you can act for; choose below.",
     "grantListFailed": "The accounts you manage could not be listed. You can still create one below, or continue for your own account.",

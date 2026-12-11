@@ -26,6 +26,21 @@ For the open-pryv.io release that can suspend an account before the erasure of i
   suspended (`suspended`, `suspendedAt`, `eraseAt`) shows since and until when, without the form
   (`data.autoDeletion.statusSuspended`).
 
+- **Access requests: the decide proof.** `/auth` claims the access request on its first read: it sends
+  `Pryv-Decide-Challenge` (base64url SHA-256 of a 32-byte verifier made with Web Crypto) with
+  `GET {poll}?authPage=1`, and when the core answers `decideChallengeMethod: 'S256'` every decision it posts
+  (ACCEPTED, REFUSED) carries `Pryv-Decide-Verifier`, to that poll URL only. The verifier is kept in
+  `localStorage` (`decide-proof:<poll URL>`, one hour at most, swept when expired, removed once the request is
+  decided; in memory when storage is unavailable), so a reload, the register route and a password-reset link
+  opened in another tab keep the same claim (`src/lib/decideProof.ts`). A link that leaks after the page opened
+  it can no longer accept or refuse the request in the user's place. A read answered
+  `409 access-request-claimed` (the link was opened in another browser or device first) and a decision answered
+  `401 invalid-decide-verifier` show a card saying so (`consent.claimedElsewhere`) in place of the sign-in form or
+  the consent screen; `400 decide-proof-required` shows `consent.decideProofRequired` and logs the id. A core
+  without the feature echoes nothing and the page reads and decides exactly as before; when the read with the
+  header fails at the network level (a proxy that refuses the header), it is made once more without it. Needed
+  before an operator turns on the core's `access:requireDecideProof`.
+
 ### Changed
 
 - A `403 account-suspended` is not a rejected session: the stored session is kept (its token is good), where a

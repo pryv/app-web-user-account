@@ -27,6 +27,17 @@ import { inPopupOrFrame } from "./backTo";
 import { returnDecision } from "./returnTarget";
 import { apiErrorIds } from "./apiError";
 import type { CmcInvite, CmcInviteOutcome } from "./cmcInvites";
+import {
+  ACCESS_REQUEST_CLAIMED,
+  DECIDE_CHALLENGE_HEADER,
+  DECIDE_CHALLENGE_METHOD,
+  DECIDE_VERIFIER_HEADER,
+  forget as forgetDecideProof,
+  isBound,
+  markBound,
+  proofFor,
+  verifierFor,
+} from "./decideProof";
 
 export interface Permission {
   streamId?: string;
@@ -129,14 +140,42 @@ export interface AccessState {
    * `parseRequesterDisplay` (lib/requesterDisplay), never posted back.
    */
   requesterDisplay?: unknown;
+  /**
+   * On the NEED_SIGNIN poll of a core that bound the request to the
+   * `Pryv-Decide-Challenge` this page sent (see lib/decideProof): decisions
+   * must then carry `Pryv-Decide-Verifier`.
+   */
+  decideChallengeMethod?: string;
 }
 
-/** A failed poll-URL read; `status` is the HTTP status. */
+/**
+ * A failed poll-URL read; `status` is the HTTP status, `errorId` the API
+ * error id when the body gave one.
+ */
 export class AccessStateLoadError extends Error {
   status: number;
-  constructor(status: number) {
+  errorId?: string;
+  constructor(status: number, errorId?: string) {
     super("Invalid data from Access server (" + status + ")");
     this.status = status;
+    this.errorId = errorId;
+  }
+}
+
+/**
+ * The read was refused because another auth page session already opened
+ * (claimed) the request: this page cannot complete it.
+ */
+export function isClaimedElsewhere(err: unknown): boolean {
+  return err instanceof AccessStateLoadError && err.status === 409 && err.errorId === ACCESS_REQUEST_CLAIMED;
+}
+
+async function errorIdOf(res: Response): Promise<string | undefined> {
+  try {
+    const id = ((await res.json()) as { error?: { id?: unknown } } | null)?.error?.id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -156,11 +195,39 @@ export function authPagePollUrl(pollUrl: string): string {
   }
 }
 
-/** Fetch the access-state JSON from the registration server's poll URL. */
+/**
+ * Fetch the access-state JSON from the registration server's poll URL.
+ *
+ * The read claims the request for this page (lib/decideProof): it carries
+ * `Pryv-Decide-Challenge`, and a body that echoes `decideChallengeMethod`
+ * binds the request, so decisions then carry the verifier. If the fetch itself
+ * fails (network, or a preflight refused by something in front of the core
+ * that does not allow the header), it is made once more without the header
+ * and the page goes on unclaimed. A 409 `access-request-claimed` (another page
+ * session opened the request) is an `AccessStateLoadError` with that id, see
+ * `isClaimedElsewhere`.
+ */
 export async function loadAccessState(pollUrl: string): Promise<AccessState> {
-  const res = await fetch(authPagePollUrl(pollUrl), { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new AccessStateLoadError(res.status);
-  return (await res.json()) as AccessState;
+  const url = authPagePollUrl(pollUrl);
+  const proof = await proofFor(pollUrl);
+  let res: Response;
+  let challenged = false;
+  if (proof != null) {
+    try {
+      res = await fetch(url, {
+        headers: { Accept: "application/json", [DECIDE_CHALLENGE_HEADER]: proof.challenge },
+      });
+      challenged = true;
+    } catch {
+      res = await fetch(url, { headers: { Accept: "application/json" } });
+    }
+  } else {
+    res = await fetch(url, { headers: { Accept: "application/json" } });
+  }
+  if (!res.ok) throw new AccessStateLoadError(res.status, await errorIdOf(res));
+  const state = (await res.json()) as AccessState;
+  if (challenged && state?.decideChallengeMethod === DECIDE_CHALLENGE_METHOD) markBound(pollUrl);
+  return state;
 }
 
 /** What the register answered to an ACCEPTED / REFUSED post. The body
@@ -184,17 +251,30 @@ export interface AccessStateUpdateResult {
  * Notify register of the final access state (ACCEPTED / REFUSED). Errors are
  * surfaced but `closeOrRedirect` runs in `finally` either way per the legacy
  * contract.
+ *
+ * When this page load's read bound the request (see `loadAccessState`), the
+ * post carries `Pryv-Decide-Verifier`, to this same poll URL only; a decided
+ * request no longer needs it, so it is forgotten. `invalid-decide-verifier`
+ * (401) and `decide-proof-required` (400) come back in `errorId`.
  */
 export async function updateAccessState(
   pollUrl: string,
   state: Partial<AccessState>,
 ): Promise<AccessStateUpdateResult> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  const verifier = isBound(pollUrl) ? verifierFor(pollUrl) : null;
+  if (verifier != null) headers[DECIDE_VERIFIER_HEADER] = verifier;
   const res = await fetch(pollUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers,
     body: JSON.stringify(state),
   });
-  if (res.ok) return { status: res.status };
+  if (res.ok) {
+    if (state.status === "ACCEPTED" || state.status === "REFUSED" || state.status === "ERROR") {
+      forgetDecideProof(pollUrl);
+    }
+    return { status: res.status };
+  }
   try {
     const body = (await res.json()) as {
       error?: { id?: unknown; message?: unknown; data?: { reason?: unknown; offending?: unknown } };
