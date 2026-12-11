@@ -754,7 +754,7 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
       const state = await loadAccessState(POLL);
       expect(core.reads[0].challenge, status).not.toBe(null);
       expect(state.decideChallengeMethod, status).toBeUndefined();
-      expect(await updateAccessState(POLL, { status }), status).toEqual({ status: 200 });
+      expect(await updateAccessState(POLL, { status }), status).toEqual({ status: status === "ACCEPTED" ? 200 : 403 });
       expect(core.status(), status).toBe(status);
     }
   });
@@ -827,6 +827,35 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     expect(core.status()).toBe("ACCEPTED");
   });
 
+  it("[AFD10] REFUSED / ERROR decided (the core's 403 with the decided state): the verifier is forgotten", async () => {
+    for (const status of ["REFUSED", "ERROR"] as const) {
+      _resetDecideProofMemoryForTest();
+      forget(POLL);
+      const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+      vi.stubGlobal("fetch", vi.fn(core.fetch));
+      await loadAccessState(POLL);
+      expect(verifierFor(POLL), status).not.toBe(null);
+      const result = await updateAccessState(POLL, { status, reasonId: "REFUSED_BY_USER", message: "no" });
+      // As before for the caller: a 403, no error id.
+      expect(result, status).toEqual({ status: 403 });
+      expect(core.posts[0].answer, status).toBe(403);
+      expect(core.status(), status).toBe(status);
+      expect(verifierFor(POLL), status).toBe(null);
+    }
+    // A 403 that is not this decision's state keeps it.
+    _resetDecideProofMemoryForTest();
+    forget(POLL);
+    const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
+    const fetchMock = vi.fn(core.fetch);
+    vi.stubGlobal("fetch", fetchMock);
+    await loadAccessState(POLL);
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify({ error: { id: "forbidden" } }), { status: 403 }),
+    );
+    expect(await updateAccessState(POLL, { status: "REFUSED" })).toEqual({ status: 403, errorId: "forbidden" });
+    expect(verifierFor(POLL)).not.toBe(null);
+  });
+
   it("[AFD8] a claim whose answer was lost still decides: the stored verifier goes with the decision", async () => {
     const core = mockDecideCore({ pollUrl: POLL, pending: PENDING });
     const fetchMock = vi.fn(core.fetch).mockImplementationOnce(async (input, init) => {
@@ -861,7 +890,7 @@ describe("[AFDP] decide proof: claim on read, verifier on decide", () => {
     const theirs = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     store.set("decide-proof:" + POLL, JSON.stringify({ verifier: theirs, expiresAt: Date.now() + 60000 }));
     expect(verifierFor(POLL)).toBe(theirs);
-    expect(await updateAccessState(POLL, { status: "REFUSED" })).toEqual({ status: 200 });
+    expect(await updateAccessState(POLL, { status: "REFUSED" })).toEqual({ status: 403 });
     expect(core.posts[0].verifier).toBe(mine);
     expect(core.status()).toBe("REFUSED");
   });

@@ -258,7 +258,8 @@ export interface AccessStateUpdateResult {
  * one a read of this page load was echoed for, else the stored one, so a claim
  * whose answer was lost still decides (a core that did not bind the request
  * ignores the header). A decided request no longer needs it, so it is
- * forgotten. `invalid-decide-verifier` (401) and `decide-proof-required`
+ * forgotten: on a 2xx, and on the 403 the core answers a REFUSED / ERROR
+ * decision with (its body is the decided state). `invalid-decide-verifier` (401) and `decide-proof-required`
  * (400) come back in `errorId`.
  */
 export async function updateAccessState(
@@ -281,8 +282,15 @@ export async function updateAccessState(
   }
   try {
     const body = (await res.json()) as {
+      status?: unknown;
       error?: { id?: unknown; message?: unknown; data?: { reason?: unknown; offending?: unknown } };
     };
+    // The core answers a REFUSED / ERROR decision with 403 and the decided
+    // state (`{ status, reasonId, message }`): decided, so the proof goes too.
+    // The result stays a 403 with no error id, as before.
+    if (res.status === 403 && (state.status === "REFUSED" || state.status === "ERROR") && body?.status === state.status) {
+      forgetDecideProof(pollUrl);
+    }
     const error = body?.error;
     const result: AccessStateUpdateResult = { status: res.status };
     if (typeof error?.id === "string") result.errorId = error.id;
