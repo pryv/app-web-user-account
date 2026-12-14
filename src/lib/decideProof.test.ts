@@ -111,6 +111,18 @@ describe("[DPRF] decide proof: verifier, challenge, storage", () => {
     expect(isBound(OTHER)).toBe(true);
   });
 
+  it("[DPRB] once a read bound the request, the proof is that verifier's, whatever another tab stored since", async () => {
+    const first = await proofFor(POLL);
+    markBound(POLL, first!.verifier);
+    // Another tab stored its own verifier for the same poll URL.
+    const otherTabs = "y".repeat(43);
+    localStorage.setItem("decide-proof:" + POLL, JSON.stringify({ verifier: otherTabs, expiresAt: Date.now() + 60_000 }));
+    expect(await proofFor(POLL)).toEqual(first);
+    // A reload: no binding any more, the stored one is read.
+    _resetDecideProofMemoryForTest();
+    expect((await proofFor(POLL))!.verifier).toBe(otherTabs);
+  });
+
   it("[DPR6] without storage the verifier is kept in memory, and a reload loses it", async () => {
     vi.stubGlobal("localStorage", {
       get length(): number {

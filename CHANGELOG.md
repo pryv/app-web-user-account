@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`/auth`: Accept on a request that expired or was answered meanwhile no longer costs the app its access**
+  (issue 40). Accept wrote first (the app's mismatching access deleted and a new one created, or the existing one
+  updated) and learned only from the ACCEPTED post that the request had expired; the refusal then removed the
+  fresh access too, leaving the app with none. Accept now reads the request again (`GET {poll}?authPage=1`)
+  before anything is written: a request gone (4xx: expired, unknown key) says it has expired
+  (`consent.refusalExpired`), one no longer pending says it was already answered (`consent.alreadyAnswered`), one
+  another browser claimed shows that card, and a read that fails says the server could not be reached; in each case
+  no access is deleted, created or updated, no consent invite answered and nothing posted. The read carries the
+  same decide challenge as the page's first read (the claim this page load holds, even when another tab stored its
+  own verifier since), so the core echoes it again and the decision still carries the verifier. A short window
+  remains between that read and the ACCEPTED post.
+
 ## 0.45.0 - 2026-12-11
 
 For open-pryv.io 2.0.0-rc.106, which can suspend an account before the erasure of its automatic deletion

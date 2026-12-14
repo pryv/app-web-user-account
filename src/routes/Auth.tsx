@@ -109,6 +109,7 @@ import {
   buildAcceptedState,
   createHandoffSecret,
   isClaimedElsewhere,
+  AccessStateLoadError,
   type AccessState,
   type AccessStateUpdateResult,
   type Permission,
@@ -1535,8 +1536,45 @@ function AuthFlow({
     return answered;
   }
 
+  /**
+   * Read the request again right before Accept writes anything (an access
+   * deleted, created or updated, a consent invite answered, an external id
+   * claimed). The consent screen may have stayed open past the request's life,
+   * or another page may have answered it; writing first and learning it from
+   * the ACCEPTED post would leave the app without the access it held. A
+   * request that is gone (4xx: expired, unknown key) or no longer pending is
+   * said, and nothing is written; one another page session claimed shows that
+   * card. A read that fails (network, 5xx) writes nothing either: the user can
+   * try again. True when the request is still pending.
+   *
+   * It is the read the page loaded with, so it sends the challenge this page's
+   * claim is bound to: the core echoes it again (the same claim, never a 409),
+   * and the decision that follows still carries the verifier.
+   */
+  async function stillPending(pollUrl: string): Promise<boolean> {
+    let current: AccessState;
+    try {
+      current = await loadAccessState(pollUrl);
+    } catch (err: unknown) {
+      if (isClaimedElsewhere(err)) {
+        setDecideBlocked("claimed");
+      } else if (err instanceof AccessStateLoadError && err.status >= 400 && err.status < 500) {
+        setError(t("consent.refusalExpired"));
+      } else {
+        console.warn("auth: could not read the request again before accepting:", loggableError(err));
+        setError(t("consent.errorUnreachable"));
+      }
+      return false;
+    }
+    if (current?.status !== "NEED_SIGNIN") {
+      setError(t("consent.alreadyAnswered"));
+      return false;
+    }
+    return true;
+  }
+
   async function accept() {
-    if (!accessState || !apiEndpoint || !personalToken || !check) return;
+    if (!accessState || !apiEndpoint || !personalToken || !check || !query.pollUrl) return;
     if (invites != null && !allDecided(decisions, invites.length)) return;
     setFinishing("accept");
     setError(null);
@@ -1544,6 +1582,8 @@ function AuthFlow({
     // is closing, going back to the app, or about to show the complete card.
     let handedOver = false;
     try {
+      // Before anything is written: is the request still there to accept?
+      if (!(await stillPending(query.pollUrl))) return;
       // Decide: a declined mandatory invite refuses the whole request before
       // anything is written (no invite accepted, no access created).
       if (invites != null && declinedMandatory(invites, decisions) >= 0) {

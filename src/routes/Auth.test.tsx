@@ -87,6 +87,7 @@ import Auth from "./Auth";
 import { SessionProvider } from "../lib/session";
 import { _setDeployedSettingsForTest } from "../lib/deployedSettings";
 import { _clearPlatformInfoCacheForTest } from "../lib/pollPlatform";
+import { AccessStateLoadError } from "../lib/accessFlow";
 
 /** A fetch answering the given service-info URLs, 404 for anything else. */
 function servingInfo(bodies: Record<string, unknown>) {
@@ -567,6 +568,81 @@ describe("[AUCP] /auth consent panel", () => {
     expect(document.body.textContent).not.toContain("internal");
     expect(document.querySelector("b")).toBeNull();
     warn.mockRestore();
+  });
+
+  /** Nothing was written to the account, and nothing was posted to the register. */
+  function expectNothingWritten() {
+    expect(flow.deleteAppAccess).not.toHaveBeenCalled();
+    expect(flow.createAppAccess).not.toHaveBeenCalled();
+    expect(flow.updateAppAccess).not.toHaveBeenCalled();
+    expect(flow.updateAccessState).not.toHaveBeenCalled();
+    expect(flow.closeOrRedirect).not.toHaveBeenCalled();
+  }
+
+  it("[AURX] Accept on a request that expired meanwhile, replace path: said, and the app's access left alone", async () => {
+    await renderWithMismatch({ token: "app-chosen-token" });
+    expect(screen.getByText(/Approving will replace it/)).toBeTruthy();
+    // The consent screen stayed open past the request's life.
+    flow.loadAccessState.mockRejectedValue(new AccessStateLoadError(400, "unknown-access-key"));
+
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    expect(await screen.findByText("This request has expired. Start again from the app.")).toBeTruthy();
+    expect(flow.loadAccessState).toHaveBeenCalledTimes(2);
+    expect(flow.loadAccessState.mock.calls[1][0]).toBe("https://core.test/reg/access/k1");
+    expectNothingWritten();
+    // Back to the consent screen, buttons usable.
+    expect((screen.getByRole("button", { name: /accept/i }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("[AURI] Accept on a request that expired meanwhile, in-place path: the access is not updated", async () => {
+    await renderWithMismatch();
+    expect(screen.getByText(/Approving will update it/)).toBeTruthy();
+    flow.loadAccessState.mockRejectedValue(new AccessStateLoadError(404));
+
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    expect(await screen.findByText("This request has expired. Start again from the app.")).toBeTruthy();
+    expectNothingWritten();
+  });
+
+  it("[AURA] Accept on a request answered elsewhere meanwhile: said, nothing written", async () => {
+    for (const status of ["ACCEPTED", "REFUSED"]) {
+      await renderWithMismatch({ token: "app-chosen-token" });
+      flow.loadAccessState.mockResolvedValue({ status });
+
+      screen.getByRole("button", { name: /accept/i }).click();
+
+      expect(await screen.findByText(/This request was already answered, nothing was changed/), status).toBeTruthy();
+      expectNothingWritten();
+      cleanup();
+    }
+  });
+
+  it("[AURN] Accept when the request cannot be read again: nothing written, the user may retry", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await renderWithMismatch({ token: "app-chosen-token" });
+    flow.loadAccessState.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    expect(await screen.findByText("Could not reach the server, please try again.")).toBeTruthy();
+    expectNothingWritten();
+    warn.mockRestore();
+  });
+
+  it("[AURV] Accept on a request still pending: read again first, then replaced and handed over as before", async () => {
+    await renderWithMismatch({ token: "app-chosen-token" });
+    screen.getByRole("button", { name: /accept/i }).click();
+
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+    expect(flow.loadAccessState).toHaveBeenCalledTimes(2);
+    // The read comes before the first write.
+    const readAt = flow.loadAccessState.mock.invocationCallOrder[1];
+    expect(readAt).toBeLessThan(flow.deleteAppAccess.mock.invocationCallOrder[0]);
+    expect(flow.deleteAppAccess.mock.calls[0][2]).toBe("acc-old");
+    expect(flow.createAppAccess).toHaveBeenCalledTimes(1);
+    expect(flow.updateAccessState.mock.calls[0][1].status).toBe("ACCEPTED");
   });
 
   it("[AUC4] without a consent form the list stays all-or-nothing", async () => {

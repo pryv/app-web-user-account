@@ -193,8 +193,9 @@ export async function challengeOf(verifier: string): Promise<string | null> {
 }
 
 /**
- * The proof for this poll URL: the stored verifier and its challenge, a new
- * verifier (32 random bytes, base64url) stored on first use. Null when Web
+ * The proof for this poll URL: the verifier a read of this page load bound the
+ * request to, else the stored one, with its challenge; a new verifier (32
+ * random bytes, base64url) stored on first use. Null when Web
  * Crypto is missing or fails: the page then reads without a challenge.
  */
 export async function proofFor(pollUrl: string): Promise<DecideProof | null> {
@@ -203,6 +204,14 @@ export async function proofFor(pollUrl: string): Promise<DecideProof | null> {
   const now = Date.now();
   sweep(now);
   const key = keyOf(pollUrl);
+  // A read of this page load bound the request to this verifier: read again
+  // with its challenge, so one another tab stored since cannot turn the
+  // page's own claim into a 409 (see `decisionVerifierFor`, same order).
+  const held = bound.get(key);
+  if (held != null) {
+    const challenge = await challengeOf(held);
+    return challenge != null ? { verifier: held, challenge } : null;
+  }
   let stored = read(key, now);
   let created = false;
   if (stored == null) {

@@ -61,7 +61,7 @@ vi.mock("pryv", () => ({ default: { Service: class {} } }));
 import Auth from "./Auth";
 import { SessionProvider } from "../lib/session";
 import { AccessStateLoadError } from "../lib/accessFlow";
-import { _resetDecideProofMemoryForTest } from "../lib/decideProof";
+import { _resetDecideProofMemoryForTest, challengeOf } from "../lib/decideProof";
 import { requestExternalIdFromSearch } from "../lib/externalId";
 import { mockDecideCore } from "../test/decideCore";
 
@@ -221,6 +221,37 @@ describe("[AUDP] /auth decide proof", () => {
     expect(await screen.findByText(/This request is complete/)).toBeTruthy();
     expect(screen.queryByText(/Invalid data from Access server/)).toBe(null);
     expect(screen.queryByText("sign-in-stub")).toBe(null);
+  });
+
+  it("[AUD9] Accept reads the request again with the same challenge: echoed, no 409, and the decision carries the verifier", async () => {
+    const core = await withRealAccessState();
+    renderAuth();
+    await signIn();
+    screen.getByRole("button", { name: /accept/i }).click();
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+    // The load, then the read before anything is written, both as the auth page.
+    expect(core.reads).toHaveLength(2);
+    expect(core.reads[1].challenge).toBe(core.reads[0].challenge);
+    for (const read of core.reads) expect(new URL(read.url).searchParams.get("authPage")).toBe("1");
+    expect(core.posts).toHaveLength(1);
+    expect(core.posts[0]).toMatchObject({ status: "ACCEPTED", answer: 200 });
+    expect(await challengeOf(core.posts[0].verifier as string)).toBe(core.claimed());
+    expect(screen.queryByTestId("decide-blocked")).toBe(null);
+  });
+
+  it("[AUDA] another tab stored its own verifier after the claim: the read before Accept still uses this page's claim", async () => {
+    const core = await withRealAccessState();
+    renderAuth();
+    await signIn();
+    // A second tab of the same browser raced the first read and stored its own
+    // verifier for the same poll URL after this page's claim was bound.
+    const key = Object.keys(localStorage).find((k) => k.startsWith("decide-proof:")) as string;
+    localStorage.setItem(key, JSON.stringify({ verifier: "x".repeat(43), expiresAt: Date.now() + 60_000 }));
+    screen.getByRole("button", { name: /accept/i }).click();
+    await waitFor(() => expect(flow.closeOrRedirect).toHaveBeenCalled());
+    expect(core.reads[1].challenge).toBe(core.reads[0].challenge);
+    expect(core.status()).toBe("ACCEPTED");
+    expect(screen.queryByTestId("decide-blocked")).toBe(null);
   });
 
   it("[AUD7] a second browser opening the link after the first: the card, and the first still decides", async () => {
