@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 /**
  * [SECP] Security page: turning MFA off, and enrolling over an active
@@ -18,9 +18,10 @@ const state = vi.hoisted(() => ({
     accessInfo: async () => ({ id: "self" }),
     service: { info: async () => ({ features: { mfa: { methods: ["totp"] } } }) },
   },
+  setConnection: vi.fn(),
 }));
 vi.mock("../../lib/useSession", () => ({
-  useSession: () => ({ connection: state.connection, setConnection: vi.fn() }),
+  useSession: () => ({ connection: state.connection, setConnection: state.setConnection }),
 }));
 
 import Security from "./Security";
@@ -36,6 +37,7 @@ const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
 beforeEach(() => {
   replies = [];
   fetchMock.mockClear();
+  state.setConnection.mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -49,6 +51,10 @@ function renderSecurity() {
       <Security />
     </MemoryRouter>,
   );
+}
+function Where() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="where">{pathname + search}</p>;
 }
 function sent(call: number): { url: string; body: unknown } {
   const [url, init] = fetchMock.mock.calls[call];
@@ -154,5 +160,81 @@ describe("[SECP] security page step-up", () => {
     expect(await screen.findByText("ABC")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * [SECR] A token the platform rejects (replaced by a sign-in elsewhere, or
+ * revoked) on MFA activate or deactivate drops the session and goes to sign-in,
+ * coming back to this page with the entry link's params; a network error, a
+ * wrong password or a suspended account keeps the session and says so.
+ */
+describe("[SECR] security page on a rejected session", () => {
+  const ENTRY = "/account/security?backLabel=App&backUrl=https%3A%2F%2Fapp.test";
+  const REJECTED = { status: 403, body: { error: { id: "invalid-access-token", message: "Cannot find access from token." } } };
+
+  function renderRouted() {
+    return render(
+      <MemoryRouter initialEntries={[ENTRY]}>
+        <Routes>
+          <Route path="/account/security" element={<Security />} />
+          <Route path="/signin" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+  async function expectSignIn() {
+    const where = (await screen.findByTestId("where")).textContent!;
+    const q = new URLSearchParams(where.slice(where.indexOf("?")));
+    expect(where.startsWith("/signin?")).toBe(true);
+    expect(q.get("returnTo")).toBe(ENTRY);
+    expect(q.get("backUrl")).toBe("https://app.test");
+    expect(q.get("backLabel")).toBe("App");
+    expect(state.setConnection).toHaveBeenCalledWith(null);
+  }
+
+  it("[SECR1] activate answered invalid-access-token goes to sign-in and drops the session", async () => {
+    replies = [REJECTED];
+    renderRouted();
+    fireEvent.click(await screen.findByText("Authenticator app"));
+    await expectSignIn();
+  });
+
+  it("[SECR2] deactivate answered invalid-access-token goes to sign-in and drops the session", async () => {
+    replies = [REJECTED];
+    renderRouted();
+    fireEvent.click(await screen.findByText("Disable MFA"));
+    await typePasswordAndSubmit("s3cret", "Disable");
+    await expectSignIn();
+  });
+
+  it("[SECR3] a network error keeps the session and shows the failure", async () => {
+    fetchMock.mockImplementationOnce(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    renderRouted();
+    fireEvent.click(await screen.findByText("Disable MFA"));
+    await typePasswordAndSubmit("s3cret", "Disable");
+    expect(await screen.findByText("Failed to fetch")).toBeTruthy();
+    expect(screen.queryByTestId("where")).toBeNull();
+    expect(state.setConnection).not.toHaveBeenCalled();
+  });
+
+  it("[SECR4] a suspended account keeps the session", async () => {
+    replies = [{ status: 403, body: { error: { id: "account-suspended", message: "suspended" } } }];
+    renderRouted();
+    fireEvent.click(await screen.findByText("Authenticator app"));
+    expect(await screen.findByText(/account-suspended/)).toBeTruthy();
+    expect(screen.queryByTestId("where")).toBeNull();
+    expect(state.setConnection).not.toHaveBeenCalled();
+  });
+
+  it("[SECR5] a wrong step-up password keeps the session", async () => {
+    replies = [{ status: 403, body: { error: { id: "invalid-step-up", message: "x" } } }];
+    renderRouted();
+    fireEvent.click(await screen.findByText("Disable MFA"));
+    await typePasswordAndSubmit("wrong", "Disable");
+    expect(await screen.findByText("Wrong password. Nothing was changed.")).toBeTruthy();
+    expect(state.setConnection).not.toHaveBeenCalled();
   });
 });

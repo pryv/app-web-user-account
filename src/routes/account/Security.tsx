@@ -10,8 +10,20 @@ import { apiErrorIds } from "../../lib/apiError";
 import { sameAccess } from "../../lib/audit";
 import { normalisePhone } from "../../lib/phone";
 import { useSession } from "../../lib/useSession";
+import { useDropRejectedSession } from "../../lib/rejectedSession";
 
 type Access = AccessCardAccess;
+
+/**
+ * The rejection of the session's own token in a raw REST answer, or null.
+ * Only `invalid-access-token` counts: these routes also answer 403 for a
+ * wrong step-up password (`invalid-step-up`), which says nothing about the
+ * token.
+ */
+function tokenRejection(status: number, body: string): { status: number; id: string } | null {
+  if (status !== 401 && status !== 403) return null;
+  return apiErrorIds(body).includes("invalid-access-token") ? { status, id: "invalid-access-token" } : null;
+}
 
 /**
  * Security: MFA enrolment/disable + active personal sessions.
@@ -40,6 +52,9 @@ export default function Security() {
   // Carried on every in-app link so the platform choice and the way back survive.
   const { search } = useLocation();
   const [askPassword, passwordDialog] = usePasswordPrompt();
+  // A token rejected by the platform (replaced by a sign-in elsewhere, or
+  // revoked): drop the session and go to sign-in, rather than show a 403.
+  const dropRejected = useDropRejectedSession();
 
   // MFA enable flow state
   const [enrollMethod, setEnrollMethod] = useState<EnrollMethod | null>(null);
@@ -122,7 +137,8 @@ export default function Security() {
   // 2.0.0-rc.71 answer 302 with the same body and no Location header); any
   // status below 400 is read as the answer. Over an active enrolment the server asks for a step-up:
   // the password is then asked and the call made again with it. Resolves null
-  // when that prompt is cancelled.
+  // when that prompt is cancelled, or when the session was rejected (the page
+  // is then left for sign-in).
   async function activate(
     payload: Record<string, unknown>,
   ): Promise<{ mfaToken?: string; otpauthUri?: string; secret?: string; method?: string } | null> {
@@ -145,6 +161,8 @@ export default function Security() {
       }
     }
     if (status >= 400) {
+      const rejection = tokenRejection(status, text);
+      if (rejection != null && dropRejected(rejection)) return null;
       throw new Error(t("security.activateFailed", { status, body: text.slice(0, 200) }));
     }
     try {
@@ -257,6 +275,8 @@ export default function Security() {
         if (res.status === 403 && apiErrorIds(body).includes("invalid-step-up")) {
           throw new Error(t("security.wrongPassword"));
         }
+        const rejection = tokenRejection(res.status, body);
+        if (rejection != null && dropRejected(rejection)) return;
         throw new Error(t("security.deactivateFailed", { status: res.status, body: body.slice(0, 200) }));
       }
       setDisableNotice(t("security.mfaNowOff"));

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Account pages: a session the platform no longer accepts now leads to sign-in instead of failing calls.** A
+  stored token dies when a sign-in with the same app id elsewhere replaces it on its access, or when it is revoked;
+  the account pages still looked signed in, and actions such as turning MFA on or off failed with
+  `403 invalid-access-token` ("Cannot find access from token."). The account shell now checks the stored session
+  once with the platform (`accessInfo`) when it opens, and the Security page's MFA activate and deactivate do the
+  same on that answer: the session is dropped and the visitor goes to `/signin`, coming back to the page asked for
+  (`returnTo`) with the entry link's `backUrl` / `backLabel` and platform kept (`useDropRejectedSession`,
+  `src/lib/rejectedSession.ts`). A network error or a server failure keeps the session, and a suspended account
+  (`403 account-suspended`) keeps it too and shows its own screen.
+- **Sign out from the account pages keeps the platform.** The router applies a navigation as a transition, so the
+  session was cleared first and the account guard sent the visitor to `/signin` without `pryvServiceInfoUrl` (the
+  deployment's default platform was used, and the page left was added as `returnTo`). The session is now dropped
+  in the same transition as the navigation.
+
 ## 0.45.1 - 2026-12-15
 
 A fix of the `/auth` page; no core change needed (works with the cores 0.45.0 supports).

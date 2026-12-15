@@ -1,17 +1,18 @@
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LogOut, Menu, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { syncLocaleFromAccount } from "../../i18n";
 import { useSession } from "../../lib/useSession";
 import { signinPath } from "../../lib/sessionPaths";
+import { useDropRejectedSession } from "../../lib/rejectedSession";
 import { useAccountTabs } from "../../accountTabs";
 import { signInReturnOutcome } from "../../lib/accountActsGate";
 import { ReturnNotice } from "../../components/consent/ReturnNotice";
 
 /**
  * Account-management shell (signed-in subject only). Redirects to sign-in when
- * there is no active session. Hosts the sign-out affordance so any page under
+ * there is no active session, or when the platform rejects the stored one. Hosts the sign-out affordance so any page under
  * /account can rely on it being present without re-implementing it. After a
  * sign-in whose `returnURL` the operator's return policy did not follow, it
  * shows the link back (with its host) or the notice, as the hand-off pages do.
@@ -48,6 +49,24 @@ export default function AccountLayout() {
     };
   }, [menuOpen]);
 
+  // Check the stored session with the platform once: a token replaced by a
+  // sign-in elsewhere, or revoked, would otherwise leave a page that looks
+  // signed in while every call fails. A network error or a suspended account
+  // (which has its own screen) keeps the session.
+  const dropRejected = useDropRejectedSession();
+  useEffect(() => {
+    if (!connection) return;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => connection.accessInfo())
+      .catch((err: unknown) => {
+        if (!cancelled) dropRejected(err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [connection, dropRejected]);
+
   // Adopt the account's language once per session, whichever account page
   // the user lands on (a `?lang=` on the link still wins).
   useEffect(() => {
@@ -82,10 +101,11 @@ export default function AccountLayout() {
     // setConnection(null) re-renders AccountLayout with connection===null,
     // which would otherwise fire its own <Navigate to={signinPath()}> with
     // localStorage already cleared — losing the pryvServiceInfoUrl on the
-    // redirect.
+    // redirect. The router applies a navigation as a transition, so the
+    // session is dropped in one too: both then land in the same render.
     const target = signinPath(search);
     navigate(target, { replace: true });
-    setConnection(null);
+    startTransition(() => setConnection(null));
   }
 
   return (
