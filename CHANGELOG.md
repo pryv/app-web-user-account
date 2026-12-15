@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.45.1 - 2026-12-15
+
+A fix of the `/auth` page; no core change needed (works with the cores 0.45.0 supports).
 
 ### Fixed
 
