@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Build tool `vite` raised to 8.4.4 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server allowed
+  remote code execution; development server only, nothing in the built site changes in behaviour).
+
 ## 0.45.2 - 2026-12-16
 
 Two fixes of the account pages; no core change needed (works with the cores 0.45.0 supports).
