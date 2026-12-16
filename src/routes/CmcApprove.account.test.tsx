@@ -46,6 +46,8 @@ vi.mock("../lib/pryvClient", async (importOriginal) => {
 
 import CmcApprove from "./CmcApprove";
 import { SessionProvider } from "../lib/session";
+import { useSession } from "../lib/useSession";
+import { useEffect } from "react";
 
 const SERVICE_INFO_URL = "https://core.test/reg/service/info";
 const CAPABILITY = "https://cap@requester.test/";
@@ -61,11 +63,24 @@ function SignInProbe() {
   return <p data-testid="signin-probe">{pathname + search}</p>;
 }
 
-function renderPage(extra: Record<string, string> = {}) {
+/** Every committed (path, signed in) pair, to catch the page shown signed out. */
+let committed: Array<{ pathname: string; signedIn: boolean }> = [];
+function Recorder() {
+  const { pathname } = useLocation();
+  const { connection } = useSession();
+  useEffect(() => {
+    committed.push({ pathname, signedIn: connection != null });
+  }, [pathname, connection]);
+  return null;
+}
+
+function renderPage(extra: Record<string, string> = {}, record = false) {
   const q = new URLSearchParams({ capabilityUrl: CAPABILITY, scopeStreamId: "s1", ...extra });
+  committed = [];
   render(
     <MemoryRouter initialEntries={[`/cmc-accept?${q.toString()}`]}>
       <SessionProvider>
+        {record && <Recorder />}
         <Routes>
           <Route path="/cmc-accept" element={<CmcApprove />} />
           <Route path="/signin" element={<SignInProbe />} />
@@ -126,6 +141,19 @@ describe("[CMRS] /cmc-accept names the account that answers", () => {
     // The platform of the session that was signed out is kept for the sign-in.
     expect(target.get("pryvServiceInfoUrl")).toBe(SERVICE_INFO_URL);
     expect(localStorage.getItem("pryv.session.apiEndpoint")).toBeNull();
+  });
+
+  it("[CMS2b] Switch account goes straight to sign-in: the page never shows signed out on the way", async () => {
+    signedIn();
+    offer();
+    renderPage({ backUrl: "https://app.test/", backLabel: "App" }, true);
+    fireEvent.click(await screen.findByRole("button", { name: "Not you? Switch account" }));
+    const target = await signInTarget();
+    expect(target.get("next")).toBe("/cmc-accept");
+    expect(target.get("pryvServiceInfoUrl")).toBe(SERVICE_INFO_URL);
+    expect(target.get("backUrl")).toBe("https://app.test/");
+    expect(target.get("backLabel")).toBe("App");
+    expect(committed.filter((c) => c.pathname === "/cmc-accept" && !c.signedIn)).toEqual([]);
   });
 
   it("[CMS3] another account than the one the app expects: asks to switch, offers no Approve", async () => {

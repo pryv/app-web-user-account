@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "./useSession";
 import { storedServiceInfoUrl } from "./sessionStore";
@@ -109,8 +109,10 @@ export function useApprovingAccount(
     const platform = storedServiceInfoUrl();
     if (!query.has("pryvServiceInfoUrl") && platform) query.set("pryvServiceInfoUrl", platform);
     // Navigate first, then drop the session: /signin then opens on its form.
+    // The router applies a navigation as a transition: the session is dropped
+    // in one too, so the page never shows signed out on the way.
     navigate(signInLinkFor(route, "?" + query.toString()));
-    setConnection(null);
+    startTransition(() => setConnection(null));
   }
 
   return {

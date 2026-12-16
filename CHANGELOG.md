@@ -13,10 +13,15 @@
   (`returnTo`) with the entry link's `backUrl` / `backLabel` and platform kept (`useDropRejectedSession`,
   `src/lib/rejectedSession.ts`). A network error or a server failure keeps the session, and a suspended account
   (`403 account-suspended`) keeps it too and shows its own screen.
-- **Sign out from the account pages keeps the platform.** The router applies a navigation as a transition, so the
-  session was cleared first and the account guard sent the visitor to `/signin` without `pryvServiceInfoUrl` (the
-  deployment's default platform was used, and the page left was added as `returnTo`). The session is now dropped
-  in the same transition as the navigation.
+- **Ending the session from a page keeps the platform.** The router applies a navigation as a transition, so the
+  session was cleared first and the page re-rendered without it on the way to `/signin`. On the account pages the
+  account guard then sent the visitor to `/signin` without `pryvServiceInfoUrl` (the deployment's default platform
+  was used) and with the page left as `returnTo`. This hit Sign out (account pages and the suspended screen),
+  revoking the session's own access (access details), and deleting the account (Data rights), which now lands on
+  `/signin` on the deleted account's platform with nothing to return to. "Switch account" on `/cmc-accept`,
+  `/cmc-scope-update` and `/transfer-claim` showed the page's signed-out card for a moment. The session is now
+  dropped in the same transition as the navigation, and the suspended screen's record is forgotten once the
+  sign-in page is shown (cleared at once, it showed the account pages for a moment on the way out).
 
 ## 0.45.1 - 2026-12-15
 

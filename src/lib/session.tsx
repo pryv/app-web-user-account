@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getDefaultServiceInfoUrl } from "./deployedSettings";
 import {
   STORE_KEY_API,
@@ -42,10 +42,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // The replaced session's suspension record, forgotten once the new session
+  // is shown. Cleared at once, the record (an external store, which React
+  // renders without waiting) would show the replaced session's pages for a
+  // moment while the new session waits in a transition (a sign-out from the
+  // suspended screen).
+  const staleSuspension = useRef<string | null>(null);
+  useEffect(() => {
+    const stale = staleSuspension.current;
+    if (stale == null) return;
+    staleSuspension.current = null;
+    clearSuspended(stale);
+  }, [connection]);
+
   const setConnection = (c: PryvConnection | null, serviceInfoUrl?: string | null) => {
     // A suspended account is reported by whichever call meets the lock.
     watchSuspension(c);
-    if (connection && connection.apiEndpoint !== c?.apiEndpoint) clearSuspended(connection.apiEndpoint);
+    if (connection && connection.apiEndpoint !== c?.apiEndpoint) staleSuspension.current = connection.apiEndpoint;
     clearStack();
     // Persist the resolved platform (param, else the deployment default) so a
     // session opened without the param survives a reload, and the

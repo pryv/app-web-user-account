@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { startTransition, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, LogOut } from "lucide-react";
@@ -109,10 +109,13 @@ export function AccountSuspended({ connection, suspension }: { connection: PryvC
   }
 
   function signOut() {
-    // Leave first, as the account pages do, so the sign-in page keeps the platform.
+    // Leave first, as the account pages do, so the sign-in page keeps the
+    // platform. The router applies a navigation as a transition: the session
+    // is dropped in one too, so both land in the same render. The session
+    // provider forgets the suspension once the sign-in page is shown: cleared
+    // here, the account pages would show for a moment on the way out.
     navigate(signinPath(search), { replace: true });
-    setConnection(null);
-    clearSuspended(connection.apiEndpoint);
+    startTransition(() => setConnection(null));
   }
 
   function backToOwnAccount() {

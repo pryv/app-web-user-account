@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { tNodes } from "../../components/consent/tNodes";
@@ -83,10 +83,12 @@ export default function DataRights() {
         throw new Error(t("data.deleteFailed", { status: res.status, body: body.slice(0, 200) }));
       }
       // Server confirmed deletion — wipe local session and bounce home.
-      // Navigate FIRST — see AccountLayout signOut for the same race fix.
+      // Navigate FIRST, and drop the session in a transition as the
+      // navigation is: see AccountLayout signOut for the same race fix.
+      // No returnTo: the account's pages are gone with it.
       const target = signinPath();
       navigate(target, { replace: true });
-      setConnection(null);
+      startTransition(() => setConnection(null));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t("data.errDelete"));
     } finally {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { startTransition, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, XCircle } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
@@ -120,10 +120,11 @@ function AuditAccessPage({ accessId }: { accessId: string | undefined }) {
       ])) as Array<{ error?: { message: string } }>;
       if (res?.error) throw new Error(res.error.message);
       if (isSelf) {
-        // Navigate FIRST — see AccountLayout signOut for the same race fix.
+        // Navigate FIRST, and drop the session in a transition as the
+        // navigation is: see AccountLayout signOut for the same race fix.
         const target = signinPath(search);
         navigate(target, { replace: true });
-        setConnection(null);
+        startTransition(() => setConnection(null));
         return;
       }
       navigate("/account/apps" + search);
