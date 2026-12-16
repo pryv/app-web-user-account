@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.45.2 - 2026-12-16
+
+Two fixes of the account pages; no core change needed (works with the cores 0.45.0 supports).
 
 ### Fixed
 
