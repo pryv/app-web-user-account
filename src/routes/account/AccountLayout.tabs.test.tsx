@@ -5,7 +5,8 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 /**
  * [ALTB] The account nav is built from the tabs registry, in its order,
- * with the current query string carried on every link.
+ * with the platform, the hand-off params and `?lang=` carried on every link,
+ * never the current page's own params (Audit trail filters, `as=`, ...).
  *
  * [ALNV] It reads the tabs through `useAccountTabs()`: a fork returning a
  * subset hides the others; the active link is marked `aria-current`.
@@ -67,6 +68,19 @@ describe("[ALTB] account nav from the registry", () => {
     ]);
     expect(links[1].className).toContain("border-primary");
     expect(links[0].className).toContain("border-transparent");
+  });
+
+  it("[ALT2] on a page with Audit trail filters, the links carry only the platform and the hand-off params", () => {
+    const links = renderAt(
+      "/account/second?pryvServiceInfoUrl=x&app=client-1&access=acc-1&from=1700000000&to=1700000600&kind=read&action=events.get" +
+        "&as=kiddo&username=bob&backUrl=https%3A%2F%2Fapp.test&backLabel=App&lang=fr",
+    );
+    const expected = "?pryvServiceInfoUrl=x&username=bob&backUrl=https%3A%2F%2Fapp.test&backLabel=App&lang=fr";
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/account/first" + expected,
+      "/account/second" + expected,
+      "/account/third" + expected,
+    ]);
   });
 });
 

@@ -4,7 +4,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { syncLocaleFromAccount } from "../../i18n";
 import { useSession } from "../../lib/useSession";
-import { signinPath } from "../../lib/sessionPaths";
+import { accountNavPath, signinPath } from "../../lib/sessionPaths";
 import { useDropRejectedSession } from "../../lib/rejectedSession";
 import { useAccountTabs } from "../../accountTabs";
 import { signInReturnOutcome } from "../../lib/accountActsGate";
@@ -150,7 +150,7 @@ export default function AccountLayout() {
             {tabs.map((tab) => (
               <NavLink
                 key={tab.path}
-                to={`/account/${tab.path}${search}`}
+                to={accountNavPath(`/account/${tab.path}`, search)}
                 className={({ isActive }) =>
                   `border-l-2 px-3 py-3 text-sm transition-colors lg:-ml-px lg:py-2 ${
                     isActive
