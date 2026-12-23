@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.46.0 - 2026-12-23
+
+For open-pryv.io 2.0.0-rc.112, whose registry clients can be bound to one account (`accountBinding`): the consent
+page now says in its own words when an app is bound to no account or to another one. Against an earlier core those
+refusals never happen and the page is as before. Also: the reset password page asks for the new password twice,
+and fixes of the consent rows and the account nav links.
 
 ### Changed
 
