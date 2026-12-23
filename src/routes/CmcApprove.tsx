@@ -20,6 +20,7 @@ import type { ServiceInfoFeatures } from "../lib/emailVerification";
 import { useVerifiedEmail } from "../lib/useVerifiedEmail";
 import { VerifiedEmailNotice } from "../components/consent/VerifiedEmailNotice";
 import { useStreamLabels } from "../lib/useConsentDisplay";
+import { acceptOptsWithReach, offerAsksReach, withReachOnAccept } from "../lib/relationshipReach";
 
 /**
  * What the page hands back to the app that sent the invite: the outcome only.
@@ -125,6 +126,8 @@ export default function CmcApprove() {
   const [working, setWorking] = useState<"accept" | "refuse" | null>(null);
   const [done, setDone] = useState<"accepted" | "refused" | null>(null);
   const [returnOutcome, setReturnOutcome] = useState<ReturnOutcome | null>(null);
+  // Relationship reach, when the offer asks for it: on unless the person unticks it.
+  const [reach, setReach] = useState(true);
   const labelFor = useStreamLabels(storedServiceInfoUrl());
 
   function deliver(res: AcceptOutcome): void {
@@ -230,10 +233,13 @@ export default function CmcApprove() {
     setWorking("accept");
     setError(null);
     try {
-      const res = await cmc.acceptInvite(connection, params.capabilityUrl, {
-        scopeStreamId: params.scopeStreamId,
-        accessName: params.accessName ?? undefined,
-      });
+      // Reach is asked by the offer and left on by the person, or not sent at all.
+      const withReach = reach && offerAsksReach(offer);
+      const res = await cmc.acceptInvite(
+        withReachOnAccept(connection, withReach),
+        params.capabilityUrl,
+        acceptOptsWithReach({ scopeStreamId: params.scopeStreamId, accessName: params.accessName ?? undefined }, withReach),
+      );
       setDone("accepted");
       deliver({ ok: true, acceptEventId: res.acceptEventId });
     } catch (err: unknown) {
@@ -325,6 +331,8 @@ export default function CmcApprove() {
         onApprove={() => void approve()}
         onDecline={() => void decline()}
         actionsBlocked={actionsBlocked}
+        reach={reach}
+        onReachChange={setReach}
         notice={
           <>
             {isMembership && params.capabilityUrl && (

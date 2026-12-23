@@ -6,6 +6,7 @@ import { PermissionList } from "./PermissionList";
 import { ConsentActions } from "./ConsentActions";
 import { consentEntries, pickText, type OfferPermission } from "../../lib/consent";
 import type { StreamLabelResolver } from "../../lib/streamLabels";
+import { offerAsksReach } from "../../lib/relationshipReach";
 
 /** A cross-account messaging offer, as `cmc.readOffer` returns it. */
 export interface CmcOfferView {
@@ -13,7 +14,8 @@ export interface CmcOfferView {
   requestedPermissions: OfferPermission[];
   consent?: Record<string, string>;
   mode: string;
-  features?: { chat?: boolean; systemMessaging?: boolean };
+  /** `reach: true`: the requester asks that its connected systems and apps may read what is shared. */
+  features?: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
   /**
    * `'app'`: the grant would be delegable, the requester may create
    * sub-accesses from it (said on the block). Absent from older clients.
@@ -74,6 +76,13 @@ export interface CmcOfferBlockProps {
    * says so once declined.
    */
   mandatory?: boolean;
+  /**
+   * The person's choice on relationship reach, for an offer that asks for it
+   * (`offerAsksReach`): a line of its own they may untick. Shown only with
+   * `onReachChange`, never for a consent already given.
+   */
+  reach?: boolean;
+  onReachChange?: (reach: boolean) => void;
 }
 
 /**
@@ -90,7 +99,9 @@ export interface CmcOfferBlockProps {
  * A delegable offer (`accessType: 'app'`) says so before the actions: the
  * requester may pass parts of the access on, each under its own name. A
  * membership offer reads as someone asking to join this account's group, for
- * the teams listed, rather than as access to data.
+ * the teams listed, rather than as access to data. An offer that asks for
+ * relationship reach gets its own line, ticked by default, that the person may
+ * untick before approving.
  */
 export function CmcOfferBlock({
   offer,
@@ -109,6 +120,8 @@ export function CmcOfferBlock({
   notice,
   actionsBlocked,
   mandatory = false,
+  reach = true,
+  onReachChange,
 }: CmcOfferBlockProps) {
   const { t, i18n } = useTranslation();
   // The requester's statement in the interface language, not whichever
@@ -152,6 +165,24 @@ export function CmcOfferBlock({
               <Share2 size={14} aria-hidden className="mt-[3px] shrink-0 text-muted" />
               <span>{t("cmc.delegable")}</span>
             </p>
+          )}
+          {onReachChange != null && given == null && offerAsksReach(offer) && (
+            <div className="mb-3 text-sm" data-testid="cmc-reach">
+              <label className="flex items-start gap-2 text-ink">
+                <input
+                  type="checkbox"
+                  className="mt-[3px] shrink-0"
+                  checked={reach}
+                  disabled={disabled || busy !== null}
+                  onChange={(e) => onReachChange(e.target.checked)}
+                  aria-describedby="cmc-reach-hint"
+                />
+                <span>{t("cmc.reachLabel")}</span>
+              </label>
+              <p id="cmc-reach-hint" className="ml-6 text-xs text-muted">
+                {t("cmc.reachHint")}
+              </p>
+            </div>
           )}
           {notice}
         </>

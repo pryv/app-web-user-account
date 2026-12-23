@@ -7,6 +7,7 @@ import { Card, Button, Alert } from "../components/ui";
 import { ConsentSignIn } from "../components/consent/ConsentSignIn";
 import { ConsentPanel } from "../components/consent/ConsentPanel";
 import { CmcOfferBlock, type CmcOfferView } from "../components/consent/CmcOfferBlock";
+import { acceptOptsWithReach, offerAsksReach, withReachOnAccept } from "../lib/relationshipReach";
 import { tNodes } from "../components/consent/tNodes";
 import { RequesterNote, RequesterPurpose } from "../components/consent/RequesterNote";
 import { AppIcon } from "../components/AppIcon";
@@ -413,6 +414,8 @@ function AuthFlow({
   const invites = useMemo(() => invitesOf(accessState), [accessState]);
   const [inviteViews, setInviteViews] = useState<InviteView[]>([]);
   const [inviteDecisions, setInviteDecisions] = useState<Array<InviteDecision | null>>([]);
+  // Invites whose relationship reach the person unticked (it is on by default when the offer asks for it).
+  const [reachOff, setReachOff] = useState<ReadonlySet<number>>(() => new Set());
   // With invites, an access the app already holds does not end the flow on
   // its own (the invites still need an answer): it is kept and handed over
   // after them.
@@ -544,6 +547,7 @@ function AuthFlow({
     if (invites == null || !consentStepReached) return;
     let cancelled = false;
     setInviteDecisions(invites.map(() => null));
+    setReachOff(new Set());
     setRefusedUnverified(new Set());
     setRefusalsSent(new Set());
     setInviteViews(
@@ -1490,11 +1494,17 @@ function AuthFlow({
         const scope = inviteViews[i]?.scope;
         if (credentials == null || scope == null) throw new Error("cmc-invite-not-acceptable");
         const conn = new Pryv.Connection(buildApiEndpointWithToken(credentials.endpoint, credentials.token));
+        // Reach is asked by the offer and left on by the person, or not sent at all.
+        const withReach = !reachOff.has(i) && offerAsksReach(inviteViews[i]?.offer);
         // The grant's name on the accepting account, when the request gave one (as `/cmc-accept` does).
-        const res = await cmc.acceptInvite(conn, invite.capabilityUrl, {
-          scopeStreamId: scope,
-          ...(invite.accessName != null ? { accessName: invite.accessName } : {}),
-        });
+        const res = await cmc.acceptInvite(
+          withReachOnAccept(conn, withReach),
+          invite.capabilityUrl,
+          acceptOptsWithReach(
+            { scopeStreamId: scope, ...(invite.accessName != null ? { accessName: invite.accessName } : {}) },
+            withReach,
+          ),
+        );
         acceptedAny = true;
         outcomes[i] = acceptedOutcome(res, invite.for === "target" && !asTarget);
       } catch (err: unknown) {
@@ -2039,6 +2049,15 @@ function AuthFlow({
             onDecline={() => decide(i, "decline")}
             decided={decision === "approve" || decision === "decline" ? decision : null}
             onChange={refusalsSent.has(i) ? undefined : () => decide(i, null)}
+            reach={!reachOff.has(i)}
+            onReachChange={(on) =>
+              setReachOff((prev) => {
+                const next = new Set(prev);
+                if (on) next.delete(i);
+                else next.add(i);
+                return next;
+              })
+            }
             given={
               view?.given != null
                 ? view.given.created != null

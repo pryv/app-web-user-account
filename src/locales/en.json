@@ -556,7 +556,24 @@
     "aliasHint": "This app does not see your username",
     "aliasLine": "Knows your account as {{alias}}, not by your username",
     "clientData": "Client data",
-    "details": "Details"
+    "details": "Details",
+    "reachChild": "Read by {{client}} for {{practice}}"
+  },
+  "reach": {
+    "heading": "Connected systems of this practice",
+    "on": "Connected systems and apps of this practice may read the data you share with it. Each read is read-only and lasts a short time.",
+    "off": "Off: connected systems of this practice no longer read your data. Only a new invitation from the practice, accepted by you, can turn this back on.",
+    "removing": "Being removed: no connected system can start reading, and the accesses still listed are being deleted.",
+    "none": "No connected system reads your data right now.",
+    "child": "Read by {{client}} for {{practice}}",
+    "childUntil": "until {{date}}",
+    "unnamedClient": "an unnamed application",
+    "unknownPractice": "this practice",
+    "stop": "Stop connected systems of this practice reading",
+    "stopping": "Stopping…",
+    "confirmStop": "Stop the connected systems and apps of this practice reading your data? Their current accesses are deleted. The relationship itself stays as it is. Only a new invitation from the practice can turn this back on.",
+    "confirmStopLabel": "Stop reading",
+    "errorStop": "Could not stop connected systems reading."
   },
   "clientData": {
     "raw": "Raw",
@@ -929,6 +946,8 @@
     "accountUnconfirmed": "Could not confirm which account is signed in. Sign in again to answer this request.",
     "inviteAlreadyGiven": "Already given. It is kept as it is.",
     "delegable": "This organisation can share this access with its team members. Each member's actions are recorded on your account.",
+    "reachLabel": "Connected systems and apps of this practice may read the data you share",
+    "reachHint": "Each read is read-only, lasts a short time and is listed in Connected apps. You can stop it there at any time; untick to refuse it now.",
     "membershipRequesting": "asks to join this account's group as a member, for these teams:",
     "membershipNotice": "This is a request to join your group, not a request for your data. If you approve, the requesting account becomes a member for these teams: it can invite people on the group's behalf and open the data they share with the group, each time under its own name. You can end the membership at any time from Group members in your account.",
     "membershipApproveTitle": "Approve membership request",

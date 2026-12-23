@@ -132,4 +132,28 @@ describe("[ACRD] access card", () => {
     expect(screen.queryByText("alias")).toBeNull();
     expect(screen.queryByTestId("access-card-alias")).toBeNull();
   });
+
+  it("[RCC1] an access a practice's connected system reads through: \"Read by <client> for <practice>\"", () => {
+    renderCard({
+      access: {
+        id: "c1",
+        name: "reach",
+        type: "shared",
+        expires: oct5,
+        clientData: {
+          cmc: { role: "reach-child", actor: { name: "Clinic dashboard", clientId: "dash" }, group: { username: "drclinic", host: "example.test" }, viaAccessId: "g1" },
+        },
+      },
+    });
+    expect(screen.getByTestId("access-card-reach").textContent).toBe("Read by Clinic dashboard for drclinic@example.test");
+    expect(screen.getByTestId("access-card-dates").textContent).toContain("Expires Oct 5, 2026");
+  });
+
+  it("[RCC2] no reach line for any other access", () => {
+    renderCard();
+    expect(screen.queryByTestId("access-card-reach")).toBeNull();
+    cleanup();
+    renderCard({ access: { id: "g1", name: "grant", type: "app", clientData: { cmc: { role: "counterparty", acceptEventId: "a" } } } });
+    expect(screen.queryByTestId("access-card-reach")).toBeNull();
+  });
 });
