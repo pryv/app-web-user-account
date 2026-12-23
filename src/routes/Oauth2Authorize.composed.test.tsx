@@ -439,6 +439,26 @@ describe("[OACS] Oauth2Authorize composed consent", () => {
     expect(document.getElementById("forkAddressAliasHelp")).toBeNull();
   });
 
+  it("[OACS20] an app bound to no account: the page's own copy at the signed-in offer and at Accept", async () => {
+    const refusal = { error: "access_denied", error_description: "this application is not bound to an account yet", reason: "client-not-bound" };
+    const atOffer = composingCore();
+    mockFetch((url, body) => (url.endsWith("/oauth2/authorize/offer") && body.userToken != null
+      ? { status: 403, body: refusal }
+      : atOffer(url, body)));
+    renderPage();
+    await signIn();
+    await screen.findByText(/not set up for any account yet/);
+    expect(screen.queryByText(refusal.error_description)).toBeNull();
+    cleanup();
+
+    mockFetch(composingCore({}, () => ({ status: 403, body: refusal })));
+    renderPage();
+    await signInToConsent();
+    fireEvent.click(acceptButton());
+    await screen.findByText(/not set up for any account yet/);
+    expect(screen.queryByText(refusal.error_description)).toBeNull();
+  });
+
   it("[OACS14] level-conflict and keep-one-stream refusals show the core's message", async () => {
     let answer = { error: "invalid_scope", error_description: "conflicting permission level on a requested resource: diary", reason: "permission-level-conflict" };
     mockFetch(composingCore({}, () => ({ status: 400, body: answer })));

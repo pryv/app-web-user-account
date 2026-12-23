@@ -661,6 +661,16 @@ describe("[OACP] composed offer once signed in", () => {
     expect(isAddressAliasHeldError(null)).toBe(false);
   });
 
+  it("[OACP12] an app bound to no account, or to another one, gets the page's own copy", () => {
+    const mk = (status: number, reason?: string) =>
+      Object.assign(new Error("core message"), { status, oauthError: "access_denied", reason }) as OAuthFlowError;
+    expect(consentRefusalKey(mk(403, "client-not-bound"))).toBe("oauth.errorClientNotBound");
+    expect(consentRefusalKey(mk(403, "client-bound-elsewhere"))).toBe("oauth.errorClientBoundElsewhere");
+    expect(consentRefusalKey(mk(400, "client-not-bound"))).toBeNull();
+    expect(consentRefusalKey(mk(403, "launch-wrong-account"))).toBeNull();
+    expect(consentRefusalKey(mk(403))).toBeNull();
+  });
+
   it("[OACP8] reads the core's reason marker first, the wording only when there is none", async () => {
     mockFetchOnce(400, { error: "invalid_request", error_description: "anything", reason: "consent-out-of-date" });
     const base = { pryvApi: "https://reg.test", signedState: makeSignedState(), username: "alice", personalToken: "t", grantedPermissions: [] };
