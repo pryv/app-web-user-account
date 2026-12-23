@@ -147,6 +147,8 @@
     "requestSubtitle": "We'll email you a link to reset your password.",
     "setTitle": "Set a new password",
     "setSubtitle": "Choose a new password for your account.",
+    "confirmLabel": "Confirm new password",
+    "mismatch": "The two passwords do not match.",
     "sendButton": "Send reset link",
     "updateButton": "Update password",
     "submitting": "Submitting…",

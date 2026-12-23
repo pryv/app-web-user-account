@@ -68,6 +68,7 @@ describe("[RSPU] reset password: URL hygiene", () => {
 
     fireEvent.change(container.querySelector("#username")!, { target: { value: "alice" } });
     fireEvent.change(container.querySelector("#newPassword")!, { target: { value: "n3w-passw0rd" } });
+    fireEvent.change(container.querySelector("#confirmPassword")!, { target: { value: "n3w-passw0rd" } });
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(service.resetPassword).toHaveBeenCalled());
     expect(service.resetPassword).toHaveBeenCalledWith("alice", "n3w-passw0rd", "tok123", expect.anything());

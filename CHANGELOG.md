@@ -16,6 +16,11 @@
   `403 access_denied` and `reason: "launch-wrong-account"`; the page now shows "The app started this authorization
   for another account. Sign in with that account, or go back to the app and start again." instead of the core's
   English message.
+- **Reset password: the new password is typed twice, and a reset link that names the account shows the login
+  read-only.** The "Set a new password" step (`?resetToken=`) now asks for the new password twice, says "The two
+  passwords do not match." and offers no submit while they differ. When the link also carries `&username=` (reset
+  mails from a coming open-pryv.io release add it), the login is shown read-only and sent as is; without it (today's
+  mails) the "Username or email" field stays editable as before.
 
 ### Fixed
 
