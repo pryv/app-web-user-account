@@ -420,7 +420,8 @@ export function isAddressAliasHeldError(err: unknown): boolean {
  * nothing ticked is part of what the app asks for now. `client-not-bound` /
  * `client-bound-elsewhere` (403, at the signed-in offer or at Accept): the app
  * serves one account the platform operator binds it to, and none is bound yet
- * or another one is.
+ * or another one is. `launch-wrong-account` (403, same places): the app
+ * started this authorization for another account.
  */
 export function consentRefusalKey(err: unknown): string | null {
   if (isAddressAliasHeldError(err)) return "oauth.errorAddressAliasHeld";
@@ -428,6 +429,7 @@ export function consentRefusalKey(err: unknown): string | null {
   if (e != null && e.status === 403) {
     if (e.reason === "client-not-bound") return "oauth.errorClientNotBound";
     if (e.reason === "client-bound-elsewhere") return "oauth.errorClientBoundElsewhere";
+    if (e.reason === "launch-wrong-account") return "oauth.errorLaunchWrongAccount";
     return null;
   }
   if (e == null || e.status !== 400) return null;

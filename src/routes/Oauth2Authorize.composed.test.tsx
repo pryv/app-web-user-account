@@ -459,6 +459,26 @@ describe("[OACS] Oauth2Authorize composed consent", () => {
     expect(screen.queryByText(refusal.error_description)).toBeNull();
   });
 
+  it("[OACS21] an authorization started for another account: the page's own copy at the signed-in offer and at Accept", async () => {
+    const refusal = { error: "access_denied", error_description: "this authorization was started for another account", reason: "launch-wrong-account" };
+    const atOffer = composingCore();
+    mockFetch((url, body) => (url.endsWith("/oauth2/authorize/offer") && body.userToken != null
+      ? { status: 403, body: refusal }
+      : atOffer(url, body)));
+    renderPage();
+    await signIn();
+    await screen.findByText(/started this authorization for another account/);
+    expect(screen.queryByText(refusal.error_description)).toBeNull();
+    cleanup();
+
+    mockFetch(composingCore({}, () => ({ status: 403, body: refusal })));
+    renderPage();
+    await signInToConsent();
+    fireEvent.click(acceptButton());
+    await screen.findByText(/started this authorization for another account/);
+    expect(screen.queryByText(refusal.error_description)).toBeNull();
+  });
+
   it("[OACS14] level-conflict and keep-one-stream refusals show the core's message", async () => {
     let answer = { error: "invalid_scope", error_description: "conflicting permission level on a requested resource: diary", reason: "permission-level-conflict" };
     mockFetch(composingCore({}, () => ({ status: 400, body: answer })));
