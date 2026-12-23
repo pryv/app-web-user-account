@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("pryv", () => ({ default: { Service: class {}, Connection: class {} } }));
 
-import { safeReturnTo, signinPath, accountPath } from "./sessionPaths";
+import { safeReturnTo, signinPath, accountPath, accountNavPath } from "./sessionPaths";
 import { _setDeployedSettingsForTest } from "./deployedSettings";
 
 const SI = "https://core.test/reg/service/info";
@@ -95,6 +95,15 @@ describe("[SRTP] signinPath / accountPath", () => {
     expect(q.get("backLabel")).toBe("App");
     expect(q.get("returnTo")).toBeNull();
     expect(accountPath("/account/profile", "", null)).toBe("/account/profile");
+  });
+
+  it("[SRTA] accountNavPath keeps the platform, the hand-off params and lang, not the page's own params", () => {
+    expect(
+      accountNavPath("/account/apps", "?app=c1&kind=read&as=kiddo&capability=cap&lang=fr&backLabel=App&pryvServiceInfoUrl=x"),
+    ).toBe("/account/apps?pryvServiceInfoUrl=x&backLabel=App&lang=fr");
+    expect(accountNavPath("/account/apps", "?app=c1&lang=fr")).toBe("/account/apps?lang=fr");
+    expect(accountNavPath("/account/apps", "?app=c1")).toBe("/account/apps");
+    expect(accountNavPath("/account/apps", undefined)).toBe("/account/apps");
   });
 });
 

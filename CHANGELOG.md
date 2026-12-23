@@ -21,6 +21,10 @@
 
 - **Consent rows wrap at spaces.** A permission row split its label and hints in the middle of words in a narrow
   card ("Cerebrospinal fluid res/ults", "(already allowe/d)"); only a token longer than the row is broken now.
+- **Account nav links no longer carry the current page's filters.** On the Audit trail with filters
+  (`?app=…&kind=…&from=…`), every other account tab link carried them too. The nav links now keep only the platform
+  (`pryvServiceInfoUrl`), the hand-off params (`username`, `backUrl`, `backLabel`) and `lang`
+  (`accountNavPath`, `src/lib/sessionPaths.ts`).
 
 ### Security
 

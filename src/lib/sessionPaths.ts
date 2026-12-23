@@ -86,3 +86,16 @@ export function accountPath(path: string, search: string | undefined, serviceInf
   return query ? path + "?" + query : path;
 }
 
+/**
+ * A link between account pages (the account nav): the platform, the hand-off
+ * params and `?lang=`, none of the current page's own params (Audit trail
+ * filters, `as=`, a capability link, ...).
+ */
+export function accountNavPath(path: string, search: string | undefined): string {
+  const from = new URLSearchParams(search ?? "");
+  const base = accountPath(path, search, from.get("pryvServiceInfoUrl"));
+  const lang = from.get("lang");
+  if (!lang) return base;
+  return base + (base.includes("?") ? "&" : "?") + new URLSearchParams({ lang }).toString();
+}
+
