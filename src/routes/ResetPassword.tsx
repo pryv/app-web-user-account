@@ -9,8 +9,10 @@ import { signInSearch } from "../lib/signInSearch";
 /**
  * Two modes:
  * - no `resetToken` in the URL → request a reset (`Service.requestPasswordReset`);
- * - with `resetToken` → set a new password (`Service.resetPassword`).
- * `?username=` pre-fills the username field, a hint as on /signin.
+ * - with `resetToken` → set a new password, typed twice (`Service.resetPassword`).
+ * `?username=` pre-fills the username field, a hint as on /signin. With a
+ * `resetToken` it names the account the reset link was sent for: the login is
+ * then shown read-only; without it (older reset mails) the field is editable.
  */
 export default function ResetPassword() {
   const { t } = useTranslation();
@@ -19,6 +21,7 @@ export default function ResetPassword() {
   // Read once: the token then leaves the URL (below), the page keeps it.
   const [resetToken] = useState(() => new URLSearchParams(search).get("resetToken"));
   const [username, setUsername] = useState(() => parseAuthParams(search).username ?? "");
+  const [usernameFixed] = useState(() => Boolean(resetToken && parseAuthParams(search).username));
 
   // The one-time token must not stay in the address bar, the history entry or
   // an outbound Referer. A router replace, so the router's own location drops
@@ -53,13 +56,18 @@ export default function ResetPassword() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const passwordsDiffer = Boolean(resetToken) && newPassword !== confirmPassword;
+  // Said once the second field is being typed, not while it is still empty.
+  const showMismatch = passwordsDiffer && confirmPassword !== "";
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (passwordsDiffer) return;
     setBusy(true);
     try {
       const { appId } = parseAuthParams(search);
@@ -116,13 +124,29 @@ export default function ResetPassword() {
       </p>
       {error && <Alert>{error}</Alert>}
       <form onSubmit={onSubmit}>
-        <Field id="username" label={t("signin.usernameLabel")} autoComplete="username"
-          value={username} onChange={(e) => setUsername(e.target.value)} required />
-        {resetToken && (
-          <Field id="newPassword" label={t("password.newLabel")} type="password" autoComplete="new-password"
-            value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+        {usernameFixed ? (
+          <Field id="username" label={t("signin.usernameLabel")} autoComplete="username"
+            value={username} readOnly aria-readonly="true" />
+        ) : (
+          <Field id="username" label={t("signin.usernameLabel")} autoComplete="username"
+            value={username} onChange={(e) => setUsername(e.target.value)} required />
         )}
-        <Button type="submit" disabled={busy}>
+        {resetToken && (
+          <>
+            <Field id="newPassword" label={t("password.newLabel")} type="password" autoComplete="new-password"
+              value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+            <Field id="confirmPassword" label={t("reset.confirmLabel")} type="password" autoComplete="new-password"
+              value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required
+              aria-invalid={showMismatch || undefined}
+              aria-describedby={showMismatch ? "passwordMismatch" : undefined} />
+            {showMismatch && (
+              <p id="passwordMismatch" role="alert" className="-mt-2 mb-4 text-sm text-danger-ink">
+                {t("reset.mismatch")}
+              </p>
+            )}
+          </>
+        )}
+        <Button type="submit" disabled={busy || passwordsDiffer}>
           {busy ? t("reset.submitting") : resetToken ? t("reset.updateButton") : t("reset.sendButton")}
         </Button>
       </form>

@@ -99,7 +99,8 @@ test.describe("smoke — new routes (consent-track placeholders + scope-update +
   test("/reset-password?resetToken=… switches into set-new-password mode", async ({ page }) => {
     await page.goto("/reset-password?resetToken=test-token-123");
     await expect(page.getByRole("heading", { name: "Set a new password" })).toBeVisible();
-    await expect(page.getByLabel("New password")).toBeVisible();
+    await expect(page.getByLabel("New password", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Confirm new password")).toBeVisible();
   });
 
   test("/cmc-scope-update without scopeRequestEventId shows an explanatory alert", async ({ page }) => {

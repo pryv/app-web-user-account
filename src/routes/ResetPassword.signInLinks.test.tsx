@@ -88,6 +88,7 @@ describe("[RSSI] reset page sign-in links", () => {
     );
     fireEvent.change(container.querySelector("#username")!, { target: { value: "alice" } });
     fireEvent.change(container.querySelector("#newPassword")!, { target: { value: "n3w-passw0rd" } });
+    fireEvent.change(container.querySelector("#confirmPassword")!, { target: { value: "n3w-passw0rd" } });
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(container.querySelector("form")).toBeNull());
     expect(service.resetPassword).toHaveBeenCalledWith("alice", "n3w-passw0rd", "rsSecretToken42", expect.anything());
