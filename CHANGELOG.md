@@ -17,6 +17,11 @@
   for another account. Sign in with that account, or go back to the app and start again." instead of the core's
   English message.
 
+### Fixed
+
+- **Consent rows wrap at spaces.** A permission row split its label and hints in the middle of words in a narrow
+  card ("Cerebrospinal fluid res/ults", "(already allowe/d)"); only a token longer than the row is broken now.
+
 ### Security
 
 - Build tool `vite` raised to 8.4.4 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server allowed

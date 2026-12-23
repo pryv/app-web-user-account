@@ -65,9 +65,11 @@ export function PermissionRow({
 }) {
   const { t } = useTranslation();
   return (
-    <li className="rounded bg-body px-3 py-2 break-all">
+    // Words wrap at spaces; only a token longer than the row (a raw id) is
+    // broken. `break-all` split labels and hints mid-word in a narrow card.
+    <li className="rounded bg-body px-3 py-2 break-words">
       {onToggle ? (
-        <label className="flex items-center gap-2">
+        <label className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <input
             id={idPrefix + "-" + i}
             type="checkbox"
@@ -75,7 +77,7 @@ export function PermissionRow({
             disabled={e.locked}
             onChange={(ev) => onToggle(i, ev.target.checked)}
           />
-          <span>{e.label}</span>
+          <span className="min-w-0">{e.label}</span>
           {e.showRequiredHint && (
             <span className="text-xs text-muted">{t("consent.requiredByApp")}</span>
           )}
