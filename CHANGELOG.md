@@ -35,6 +35,8 @@
 
 - Build tool `vite` raised to 8.4.4 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server allowed
   remote code execution; development server only, nothing in the built site changes in behaviour).
+- Test dependency `parse5` (under `jsdom`) at 8.1.1 in the lockfile (GHSA-wp8c-jm64-5g84, high: denial of service
+  on crafted input). Test environment only, nothing shipped changes. `npm audit`: 0.
 
 ## 0.45.2 - 2026-12-16
 
