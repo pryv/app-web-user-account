@@ -845,6 +845,7 @@
     "errorAddressAliasHeld": "This address is already used by another app. Give this app another of your addresses, or free this one in your account.",
     "errorClientNotBound": "This app is not set up for any account yet. Contact the platform operator.",
     "errorClientBoundElsewhere": "This app is set up for another account. Sign in with that account, or contact the platform operator.",
+    "errorLaunchWrongAccount": "The app started this authorization for another account. Sign in with that account, or go back to the app and start again.",
     "errorConsentOutOfDate": "This consent screen is out of date: the app's access changed since it was shown. Go back to the app and start the authorization again.",
     "backToApp": "Back to the app",
     "errorWidensOffer": "One of the entries you unticked sits inside an entry you kept, so the app would still reach it through that one. Untick the containing entry too, or keep this one ticked.",

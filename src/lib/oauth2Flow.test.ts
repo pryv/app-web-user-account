@@ -667,8 +667,16 @@ describe("[OACP] composed offer once signed in", () => {
     expect(consentRefusalKey(mk(403, "client-not-bound"))).toBe("oauth.errorClientNotBound");
     expect(consentRefusalKey(mk(403, "client-bound-elsewhere"))).toBe("oauth.errorClientBoundElsewhere");
     expect(consentRefusalKey(mk(400, "client-not-bound"))).toBeNull();
-    expect(consentRefusalKey(mk(403, "launch-wrong-account"))).toBeNull();
+    expect(consentRefusalKey(mk(403, "audience-account-mismatch"))).toBeNull();
     expect(consentRefusalKey(mk(403))).toBeNull();
+  });
+
+  it("[OACP13] an authorization started for another account gets the page's own copy", () => {
+    const mk = (status: number, reason?: string) =>
+      Object.assign(new Error("this authorization was started for another account"), { status, oauthError: "access_denied", reason }) as OAuthFlowError;
+    expect(consentRefusalKey(mk(403, "launch-wrong-account"))).toBe("oauth.errorLaunchWrongAccount");
+    expect(consentRefusalKey(mk(400, "launch-wrong-account"))).toBeNull();
+    expect(consentRefusalKey(mk(400, "launch-expired"))).toBeNull();
   });
 
   it("[OACP8] reads the core's reason marker first, the wording only when there is none", async () => {

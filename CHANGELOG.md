@@ -11,6 +11,11 @@
   account yet. Contact the platform operator." and "This app is set up for another account. Sign in with that
   account, or contact the platform operator." instead of the core's English message (`consentRefusalKey`,
   `src/lib/oauth2Flow.ts`).
+- **Consent page: an authorization the app started for another account says so in the page's own words.** When the
+  app's launch is bound to one account and another one signs in, the core refuses the signed-in offer and Accept with
+  `403 access_denied` and `reason: "launch-wrong-account"`; the page now shows "The app started this authorization
+  for another account. Sign in with that account, or go back to the app and start again." instead of the core's
+  English message.
 
 ### Security
 
