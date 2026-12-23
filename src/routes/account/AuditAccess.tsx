@@ -35,6 +35,8 @@ import AccessExtras from "../../extensions/AccessExtras";
 import { stampedOAuthClientIdOf } from "../../lib/oauthClient";
 import { stampedValidationLevel, useCurrentValidation } from "../../lib/currentValidation";
 import { CurrentValidationLine } from "../../components/CurrentValidation";
+import { RelationshipReachCard } from "../../components/RelationshipReachCard";
+import { isAcceptingGrant } from "../../lib/relationshipReach";
 
 const PAGE_SIZE = 15;
 // One empty list: resetting to it again is no state change (no extra render).
@@ -370,6 +372,17 @@ function AuditAccessPage({ accessId }: { accessId: string | undefined }) {
           </div>
         )}
       </Card>
+
+      {/* A consent grant this account gave: whether the practice's connected systems may read through it. */}
+      {connection && details && details.deleted == null && isAcceptingGrant(details) && (
+        <RelationshipReachCard
+          key={details.id}
+          connection={connection}
+          grant={details}
+          accesses={accessList}
+          search={search}
+        />
+      )}
 
       {connection && details && (
         <AccessExtras

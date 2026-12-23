@@ -11,6 +11,7 @@ import { AppIcon } from "./AppIcon";
 import { ClientDataList } from "./ClientDataList";
 import { CurrentValidationLine } from "./CurrentValidation";
 import { stampedValidationLevel, type CurrentValidation } from "../lib/currentValidation";
+import { reachChildOf, reachChildWords } from "../lib/relationshipReach";
 
 /** The fields of an access the card reads (`accesses.get`). */
 export interface AccessCardAccess extends OAuthAccessLike {
@@ -71,6 +72,8 @@ export function AccessCard({
   const naming = custom ?? entryNaming(entry);
   const rows = clientDataRows(access.clientData);
   const alias = typeof access.alias === "string" && access.alias.length > 0 ? access.alias : null;
+  // An access a practice's connected system reads through (relationship reach).
+  const reachChild = reachChildOf(access);
 
   const meta = [
     kindLabel ?? access.type ?? t("accessCard.typeApp"),
@@ -109,6 +112,11 @@ export function AccessCard({
               )}
             </div>
             <div className="text-xs text-muted">{meta.join(" · ")}</div>
+            {reachChild != null && (
+              <div className="text-xs text-ink" data-testid="access-card-reach">
+                {t("accessCard.reachChild", reachChildWords(reachChild))}
+              </div>
+            )}
             {alias != null && (
               <div className="text-xs text-muted" data-testid="access-card-alias">
                 {t("accessCard.aliasLine", { alias })}

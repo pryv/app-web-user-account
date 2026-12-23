@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 
 /** [COBK] One cross-account offer block: the requester's consent statement. */
 
@@ -124,5 +124,71 @@ describe("[COBD] CmcOfferBlock: delegable and membership offers", () => {
     renderOffer({ membership: false });
     expect(screen.getByText(/is requesting access/)).toBeTruthy();
     expect(screen.queryByTestId("cmc-membership-notice")).toBeNull();
+  });
+});
+
+describe("[RCHB] CmcOfferBlock: relationship reach line", () => {
+  afterEach(() => cleanup());
+
+  function renderReach(extra: Partial<CmcOfferView>, props: Partial<Parameters<typeof CmcOfferBlock>[0]> = {}) {
+    const changes: boolean[] = [];
+    render(
+      <CmcOfferBlock
+        offer={{ ...offer({}), accessType: "app", features: { reach: true }, ...extra }}
+        loading={false}
+        error={null}
+        busy={null}
+        onApprove={() => {}}
+        onDecline={() => {}}
+        onReachChange={(on) => changes.push(on)}
+        {...props}
+      />,
+    );
+    return changes;
+  }
+
+  it("[RCB1] an offer asking for reach shows its own line, ticked by default, before Approve", () => {
+    const changes = renderReach({});
+    const line = screen.getByTestId("cmc-reach");
+    const box = screen.getByRole("checkbox", { name: "Connected systems and apps of this practice may read the data you share" });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(line.textContent).toContain("listed in Connected apps");
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(line.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(box);
+    expect(changes).toEqual([false]);
+  });
+
+  it("[RCB2] reflects the choice it is given (unticked)", () => {
+    renderReach({}, { reach: false });
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("[RCB3] no line for an offer without reach, a membership, a consent already given, or without a handler", () => {
+    renderReach({ features: { reach: false } });
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+    cleanup();
+    renderReach({ features: {} });
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+    cleanup();
+    renderReach({ membership: true });
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+    cleanup();
+    renderReach({}, { given: "Already given." });
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+    cleanup();
+    renderReach({}, { onReachChange: undefined });
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+  });
+
+  it("[RCB4] locked while the block is disabled or an action runs", () => {
+    renderReach({}, { disabled: true });
+    expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+    cleanup();
+    renderReach({}, { busy: "accept" });
+    expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+    cleanup();
+    renderReach({});
+    expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(false);
   });
 });

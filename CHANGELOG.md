@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+For relationship reach (open-pryv.io 2.0.0-rc.112, off by default on every core): applications of a requesting
+practice may read, through the consent grant, what the accepting account shares, each read through a short-lived,
+read-only access. Against a core or an offer without reach the pages are as before.
+
+### Added
+
+- **Approving an offer that asks for reach: a line of its own, ticked by default.** On `/cmc-accept` and on the
+  consent invites of `/auth`, an offer carrying `request.features.reach: true` (never a membership) shows "Connected
+  systems and apps of this practice may read the data you share", which the person may untick before approving. The
+  accept then carries `content.features.reach: true` only when it stayed ticked; unticked, nothing is sent (silence is
+  off). `@pryv/cmc` before 3.30.0 cannot pass the option, so the page hands the library a connection that adds
+  `reach: true` to the accept trigger it writes, and passes `opts.features.reach` as well: from 3.30.0 the library
+  writes it itself and the adapter leaves its value alone (`withReachOnAccept`, `acceptOptsWithReach`,
+  `src/lib/relationshipReach.ts`).
+- **The page of a consent grant lists who reads through it.** On the access details page of a grant this account gave
+  (Connected apps, Details), a "Connected systems of this practice" card lists the live reach accesses of that
+  relationship as "Read by {application} for {practice}" (e.g. "Read by Clinic dashboard for drclinic@example.test"), until when, each linking to its own page. In Connected apps,
+  each reach access says the same on its card.
+- **"Stop connected systems of this practice reading".** The same card turns reach off after a confirmation: it writes
+  `consent/scope-update-cmc` with `features: { reach: false }` on the relationship's collectors stream and waits for
+  the outcome. Afterwards the card says reach is off and that only a new invitation from the practice turns it back
+  on. When some reach accesses could not be deleted yet (`cmc-scope-update-reach-children-left`, retried by the
+  platform), it reads "Being removed", not an error; the same shows when the page is opened while accesses are left.
+
 ## 0.46.0 - 2026-12-23
 
 For open-pryv.io 2.0.0-rc.112, whose registry clients can be bound to one account (`accountBinding`): the consent

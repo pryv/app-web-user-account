@@ -75,6 +75,9 @@ vi.mock("../components/consent/ConsentSignIn", () => ({
   ),
 }));
 
+// What the accept connections were asked to write (`apiOne`), for the reach cases.
+const written = vi.hoisted(() => ({ calls: [] as Array<{ apiEndpoint: string; params: unknown }> }));
+
 // The connection each accept is made with: its token-bearing endpoint.
 vi.mock("pryv", () => ({
   default: {
@@ -83,6 +86,10 @@ vi.mock("pryv", () => ({
       apiEndpoint: string;
       constructor(apiEndpoint: string) {
         this.apiEndpoint = apiEndpoint;
+      }
+      async apiOne(_method: string, params: unknown) {
+        written.calls.push({ apiEndpoint: this.apiEndpoint, params });
+        return {};
       }
     },
   },
@@ -919,5 +926,65 @@ describe("[ACI] /auth: consent invites in the access request", () => {
       "This organisation can share this access with its team members. Each member's actions are recorded on your account.",
     );
     expect(within(blocks[1]).queryByTestId("cmc-delegable-notice")).toBeNull();
+  });
+
+  /**
+   * The accept trigger each accepted invite's connection writes, as `@pryv/cmc`
+   * 3.27 writes it (features without reach), keyed by capability URL.
+   */
+  async function writtenFeatures(): Promise<Record<string, Record<string, unknown>>> {
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const [conn, url] of cmcMock.acceptInvite.mock.calls as Array<[{ apiOne: (m: string, p: unknown, k: string) => Promise<unknown> }, string]>) {
+      written.calls = [];
+      await conn.apiOne("events.create", { type: "consent/accept-cmc", content: { capabilityUrl: url, features: { chat: true } } }, "event");
+      out[url] = (written.calls[0].params as { content: { features: Record<string, unknown> } }).content.features;
+    }
+    return out;
+  }
+
+  it("[RCI1] reach is asked: its own line per block, on by default; unticking one leaves it out of that accept only", async () => {
+    cmcMock.readOffer.mockImplementation(async (url: string) => ({
+      requester: { username: url === CAP_A ? "doctor" : "study", host: "requester.test" },
+      requestedPermissions: [{ streamId: "diary", level: "read" }],
+      mode: "single-use",
+      accessType: "app",
+      features: { reach: true },
+    }));
+    await reachConsent(
+      needSignin([{ capabilityUrl: CAP_A, mandatory: true, for: "self" }, { capabilityUrl: CAP_B, mandatory: false, for: "self" }]),
+    );
+    const blocks = await inviteBlocks(2);
+    const boxA = within(blocks[0]).getByRole("checkbox") as HTMLInputElement;
+    const boxB = within(blocks[1]).getByRole("checkbox") as HTMLInputElement;
+    expect(boxA.checked).toBe(true);
+    expect(boxB.checked).toBe(true);
+    boxB.click();
+    await waitFor(() => expect(boxB.checked).toBe(false));
+    expect(boxA.checked).toBe(true);
+    decide(blocks[0], "Approve");
+    decide(blocks[1], "Approve");
+    await waitFor(() => expect(continueButton().disabled).toBe(false));
+    continueButton().click();
+    await waitFor(() => expect(flow.updateAccessState).toHaveBeenCalled());
+    expect(cmcMock.acceptInvite).toHaveBeenCalledTimes(2);
+    const opts = Object.fromEntries(
+      (cmcMock.acceptInvite.mock.calls as Array<[unknown, string, Record<string, unknown>]>).map(([, url, o]) => [url, o]),
+    );
+    expect(opts[CAP_A]).toMatchObject({ scopeStreamId: ":_cmc:apps:carer", features: { reach: true } });
+    expect(opts[CAP_B].features).toBeUndefined();
+    expect(await writtenFeatures()).toEqual({ [CAP_A]: { chat: true, reach: true }, [CAP_B]: { chat: true } });
+  });
+
+  it("[RCI2] no line and nothing sent for an offer that does not ask for reach", async () => {
+    await reachConsent(needSignin([{ capabilityUrl: CAP_A, mandatory: true, for: "self" }]));
+    const [block] = await inviteBlocks(1);
+    expect(within(block).queryByTestId("cmc-reach")).toBeNull();
+    decide(block, "Approve");
+    await waitFor(() => expect(continueButton().disabled).toBe(false));
+    continueButton().click();
+    await waitFor(() => expect(flow.updateAccessState).toHaveBeenCalled());
+    const [, , o] = cmcMock.acceptInvite.mock.calls[0] as [unknown, string, Record<string, unknown>];
+    expect(o.features).toBeUndefined();
+    expect(await writtenFeatures()).toEqual({ [CAP_A]: { chat: true } });
   });
 });

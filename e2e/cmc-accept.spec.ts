@@ -569,6 +569,48 @@ test.describe("[CMO] /cmc-accept: what kind of offer it is", () => {
 });
 
 /**
+ * Relationship reach, over the wire: the real `@pryv/cmc` client writes the
+ * accept trigger, and what reaches the accepter's core says `reach: true` only
+ * when the person left the line ticked.
+ */
+test.describe("[RCE] /cmc-accept: relationship reach", () => {
+  const REACH_OFFER = { accessType: "app", features: { chat: true, systemMessaging: true, reach: true } };
+
+  test("[RCE1] left ticked: the accept trigger carries features.reach true", async ({ page, context }) => {
+    const mock = await mockCmcPlatform(context, { offerRequest: REACH_OFFER });
+    await page.goto(acceptPath({ mode: "redirect", returnUrl: RETURN_URL }));
+    await expectOfferShown(page);
+    const box = page.getByRole("checkbox", { name: "Connected systems and apps of this practice may read the data you share" });
+    await expect(box).toBeChecked();
+    await page.getByRole("button", { name: "Approve" }).click();
+    await page.waitForURL("https://app.example.test/done?**");
+    expect(landingResult(page)).toEqual({ ok: true, acceptEventId: ACCEPT_EVENT_ID });
+    const create = mock.accepterCalls.find((c) => c.method === "events.create");
+    expect(create?.params).toMatchObject({ type: "consent/accept-cmc", content: { features: { reach: true } } });
+  });
+
+  test("[RCE2] unticked: the accept trigger says nothing of reach", async ({ page, context }) => {
+    const mock = await mockCmcPlatform(context, { offerRequest: REACH_OFFER });
+    await page.goto(acceptPath({ mode: "redirect", returnUrl: RETURN_URL }));
+    await expectOfferShown(page);
+    await page.getByRole("checkbox", { name: "Connected systems and apps of this practice may read the data you share" }).uncheck();
+    await page.getByRole("button", { name: "Approve" }).click();
+    await page.waitForURL("https://app.example.test/done?**");
+    const create = mock.accepterCalls.find((c) => c.method === "events.create");
+    expect(create?.params.type).toBe("consent/accept-cmc");
+    const features = (create!.params.content as { features?: Record<string, unknown> }).features ?? {};
+    expect(features.reach).toBeUndefined();
+  });
+
+  test("[RCE3] an offer without reach shows no reach line", async ({ page, context }) => {
+    await mockCmcPlatform(context, { offerRequest: { accessType: "app" } });
+    await page.goto(acceptPath({}));
+    await expectOfferShown(page);
+    await expect(page.getByTestId("cmc-reach")).toHaveCount(0);
+  });
+});
+
+/**
  * `/auth` with consent invites in the access request (`cmcInvites`): the
  * invites are answered on the consent screen itself, accepted with the real
  * `@pryv/cmc` client before the app access is created, and their outcomes
