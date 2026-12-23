@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed
+
+- **Consent page: an app bound to one account says so in the page's own words.** From open-pryv.io 2.0.0-rc.112 a
+  registry client registered with `accountBinding` serves only the account the platform operator binds it to; the
+  core refuses the signed-in offer and Accept with `403 access_denied` and `reason: "client-not-bound"` (no account
+  bound yet) or `"client-bound-elsewhere"` (another account). The page now shows "This app is not set up for any
+  account yet. Contact the platform operator." and "This app is set up for another account. Sign in with that
+  account, or contact the platform operator." instead of the core's English message (`consentRefusalKey`,
+  `src/lib/oauth2Flow.ts`).
+
 ### Security
 
 - Build tool `vite` raised to 8.4.4 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server allowed

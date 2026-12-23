@@ -417,11 +417,19 @@ export function isAddressAliasHeldError(err: unknown): boolean {
  * unticked entry sits under one kept, so it would be reached anyway; a core
  * that sends no `reason` is recognised by its wording. `address-alias-held`:
  * the address is the account's own, used by another app. `request-no-reach`:
- * nothing ticked is part of what the app asks for now.
+ * nothing ticked is part of what the app asks for now. `client-not-bound` /
+ * `client-bound-elsewhere` (403, at the signed-in offer or at Accept): the app
+ * serves one account the platform operator binds it to, and none is bound yet
+ * or another one is.
  */
 export function consentRefusalKey(err: unknown): string | null {
   if (isAddressAliasHeldError(err)) return "oauth.errorAddressAliasHeld";
   const e = err as OAuthFlowError | null;
+  if (e != null && e.status === 403) {
+    if (e.reason === "client-not-bound") return "oauth.errorClientNotBound";
+    if (e.reason === "client-bound-elsewhere") return "oauth.errorClientBoundElsewhere";
+    return null;
+  }
   if (e == null || e.status !== 400) return null;
   if (e.reason === "request-no-reach") return "oauth.errorRequestNoReach";
   const widens = e.reason != null
