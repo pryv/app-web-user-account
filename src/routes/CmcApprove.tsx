@@ -20,7 +20,7 @@ import type { ServiceInfoFeatures } from "../lib/emailVerification";
 import { useVerifiedEmail } from "../lib/useVerifiedEmail";
 import { VerifiedEmailNotice } from "../components/consent/VerifiedEmailNotice";
 import { useStreamLabels } from "../lib/useConsentDisplay";
-import { acceptOptsWithReach, offerAsksReach, withReachOnAccept } from "../lib/relationshipReach";
+import { acceptOptsWithReach, offerAsksReach } from "../lib/relationshipReach";
 
 /**
  * What the page hands back to the app that sent the invite: the outcome only.
@@ -236,7 +236,7 @@ export default function CmcApprove() {
       // Reach is asked by the offer and left on by the person, or not sent at all.
       const withReach = reach && offerAsksReach(offer);
       const res = await cmc.acceptInvite(
-        withReachOnAccept(connection, withReach),
+        connection,
         params.capabilityUrl,
         acceptOptsWithReach({ scopeStreamId: params.scopeStreamId, accessName: params.accessName ?? undefined }, withReach),
       );

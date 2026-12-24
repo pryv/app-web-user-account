@@ -27,7 +27,6 @@ export const REACH_CHILD_ROLE = "reach-child";
  */
 export const REACH_CHILDREN_LEFT = "cmc-scope-update-reach-children-left";
 
-const ET_ACCEPT = "consent/accept-cmc";
 const ET_SCOPE_UPDATE = "consent/scope-update-cmc";
 const COLLECTOR_STREAM = /^:_cmc:apps:(?:[^:\s]+:)+collectors:[^:\s]+$/;
 
@@ -35,54 +34,25 @@ const COLLECTOR_STREAM = /^:_cmc:apps:(?:[^:\s]+:)+collectors:[^:\s]+$/;
 export interface ReachOfferLike {
   features?: { reach?: unknown } | null;
   membership?: boolean;
-}
-
-/** Whether the offer asks for relationship reach (never for a membership). */
-export function offerAsksReach(offer: ReachOfferLike | null | undefined): boolean {
-  return offer != null && offer.membership !== true && offer.features?.reach === true;
-}
-
-/** The accept options with the reach choice, as `@pryv/cmc` 3.30.0 and later read it (`opts.features.reach`). */
-export function acceptOptsWithReach<T extends object>(opts: T, reach: boolean): T & { features?: { reach: true } } {
-  return reach ? { ...opts, features: { reach: true } } : opts;
-}
-
-interface ApiOneConnection {
-  apiOne: (method: string, params: unknown, resultKey?: string) => Promise<unknown>;
+  accessType?: unknown;
 }
 
 /**
- * The accepting connection, handed to `cmc.acceptInvite`, so that the accept
- * trigger it writes carries `content.features.reach: true` when the person
- * left reach on. `@pryv/cmc` before 3.30.0 writes `features` without `reach`
- * and ignores `opts.features`: this fills it in. From 3.30.0 the library
- * writes it from `opts.features.reach` (see `acceptOptsWithReach`), and this
- * leaves a value the library wrote as it is, so it does nothing more.
- * Reach off writes nothing (silence is false). Every other call goes through
- * unchanged.
+ * Whether the offer asks for relationship reach: `features.reach: true` on a
+ * delegable invite (`accessType: 'app'`), never a membership. These are the
+ * offers `cmc.acceptInvite` accepts with `opts.features.reach`; it refuses
+ * the option on any other (`cmc-reach-not-offered`).
  */
-export function withReachOnAccept<C extends object>(conn: C, reach: boolean): C {
-  if (!reach) return conn;
-  return new Proxy(conn, {
-    get(target, prop) {
-      const value = Reflect.get(target, prop, target) as unknown;
-      if (prop === "apiOne" && typeof value === "function") {
-        return (method: string, params: unknown, resultKey?: string) =>
-          (value as ApiOneConnection["apiOne"]).call(target, method, addReach(method, params), resultKey);
-      }
-      return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-    },
-  });
+export function offerAsksReach(offer: ReachOfferLike | null | undefined): boolean {
+  return offer != null && offer.membership !== true && offer.accessType === "app" && offer.features?.reach === true;
 }
 
-function addReach(method: string, params: unknown): unknown {
-  if (method !== "events.create" || params == null || typeof params !== "object") return params;
-  const p = params as { type?: unknown; content?: unknown };
-  if (p.type !== ET_ACCEPT || p.content == null || typeof p.content !== "object") return params;
-  const content = p.content as { features?: unknown };
-  const features = content.features != null && typeof content.features === "object" ? (content.features as Record<string, unknown>) : {};
-  if (features.reach !== undefined) return params;
-  return { ...p, content: { ...content, features: { ...features, reach: true } } };
+/**
+ * The accept options with the reach choice (`opts.features.reach` of
+ * `cmc.acceptInvite`): set only when reach is on, since silence is false.
+ */
+export function acceptOptsWithReach<T extends object>(opts: T, reach: boolean): T & { features?: { reach: true } } {
+  return reach ? { ...opts, features: { reach: true } } : opts;
 }
 
 /** The fields of an access this module reads (`accesses.get`). */

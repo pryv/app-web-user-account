@@ -7,7 +7,7 @@ import { Card, Button, Alert } from "../components/ui";
 import { ConsentSignIn } from "../components/consent/ConsentSignIn";
 import { ConsentPanel } from "../components/consent/ConsentPanel";
 import { CmcOfferBlock, type CmcOfferView } from "../components/consent/CmcOfferBlock";
-import { acceptOptsWithReach, offerAsksReach, withReachOnAccept } from "../lib/relationshipReach";
+import { acceptOptsWithReach, offerAsksReach } from "../lib/relationshipReach";
 import { tNodes } from "../components/consent/tNodes";
 import { RequesterNote, RequesterPurpose } from "../components/consent/RequesterNote";
 import { AppIcon } from "../components/AppIcon";
@@ -1498,7 +1498,7 @@ function AuthFlow({
         const withReach = !reachOff.has(i) && offerAsksReach(inviteViews[i]?.offer);
         // The grant's name on the accepting account, when the request gave one (as `/cmc-accept` does).
         const res = await cmc.acceptInvite(
-          withReachOnAccept(conn, withReach),
+          conn,
           invite.capabilityUrl,
           acceptOptsWithReach(
             { scopeStreamId: scope, ...(invite.accessName != null ? { accessName: invite.accessName } : {}) },
