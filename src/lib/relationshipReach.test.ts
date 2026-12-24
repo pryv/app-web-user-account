@@ -10,7 +10,6 @@ import {
   reachChildWords,
   reachChildrenOf,
   turnReachOff,
-  withReachOnAccept,
   type BatchConnection,
 } from "./relationshipReach";
 
@@ -53,13 +52,16 @@ function child(id: string, via: string, extra: Record<string, unknown> = {}, cmc
 }
 
 describe("[RCHL] offer and accept", () => {
-  it("[RCL1] an offer asks for reach only with features.reach true, never as a membership", () => {
-    expect(offerAsksReach({ features: { reach: true } })).toBe(true);
-    expect(offerAsksReach({ features: { reach: true }, membership: false })).toBe(true);
-    expect(offerAsksReach({ features: { reach: true }, membership: true })).toBe(false);
-    expect(offerAsksReach({ features: { reach: "yes" } })).toBe(false);
-    expect(offerAsksReach({ features: {} })).toBe(false);
-    expect(offerAsksReach({ features: null })).toBe(false);
+  it("[RCL1] an offer asks for reach only with features.reach true on a delegable invite, never as a membership", () => {
+    const app = { accessType: "app" };
+    expect(offerAsksReach({ ...app, features: { reach: true } })).toBe(true);
+    expect(offerAsksReach({ ...app, features: { reach: true }, membership: false })).toBe(true);
+    expect(offerAsksReach({ ...app, features: { reach: true }, membership: true })).toBe(false);
+    expect(offerAsksReach({ accessType: "shared", features: { reach: true } })).toBe(false);
+    expect(offerAsksReach({ features: { reach: true } })).toBe(false);
+    expect(offerAsksReach({ ...app, features: { reach: "yes" } })).toBe(false);
+    expect(offerAsksReach({ ...app, features: {} })).toBe(false);
+    expect(offerAsksReach({ ...app, features: null })).toBe(false);
     expect(offerAsksReach({})).toBe(false);
     expect(offerAsksReach(null)).toBe(false);
   });
@@ -67,48 +69,6 @@ describe("[RCHL] offer and accept", () => {
   it("[RCL2] the accept options carry features.reach only when reach is on", () => {
     expect(acceptOptsWithReach({ scopeStreamId: "s" }, true)).toEqual({ scopeStreamId: "s", features: { reach: true } });
     expect(acceptOptsWithReach({ scopeStreamId: "s" }, false)).toEqual({ scopeStreamId: "s" });
-  });
-
-  it("[RCL3] the accept trigger the library writes gets features.reach true; other calls pass unchanged", async () => {
-    const apiOne = vi.fn(async (..._args: unknown[]) => ({ id: "e1" }));
-    const conn = { apiOne, endpoint: "https://alice.example.test/", other: vi.fn(function (this: unknown) { return this; }) };
-    const wrapped = withReachOnAccept(conn, true);
-    await wrapped.apiOne(
-      "events.create",
-      { streamIds: ["s"], type: "consent/accept-cmc", content: { capabilityUrl: "c", features: { chat: true, systemMessaging: true } } },
-      "event",
-    );
-    expect(apiOne).toHaveBeenLastCalledWith(
-      "events.create",
-      { streamIds: ["s"], type: "consent/accept-cmc", content: { capabilityUrl: "c", features: { chat: true, systemMessaging: true, reach: true } } },
-      "event",
-    );
-    // A trigger without features at all.
-    await wrapped.apiOne("events.create", { type: "consent/accept-cmc", content: { capabilityUrl: "c" } }, "event");
-    expect(apiOne).toHaveBeenLastCalledWith("events.create", { type: "consent/accept-cmc", content: { capabilityUrl: "c", features: { reach: true } } }, "event");
-    // Not an accept, not a create: untouched.
-    const refuse = { type: "consent/refuse-cmc", content: { capabilityUrl: "c" } };
-    await wrapped.apiOne("events.create", refuse, "event");
-    expect(apiOne).toHaveBeenLastCalledWith("events.create", refuse, "event");
-    const poll = { id: "e1" };
-    await wrapped.apiOne("events.getOne", poll, "event");
-    expect(apiOne).toHaveBeenLastCalledWith("events.getOne", poll, "event");
-    // Everything else is the connection itself, methods bound to it.
-    expect(wrapped.endpoint).toBe("https://alice.example.test/");
-    expect(wrapped.other()).toBe(conn);
-  });
-
-  it("[RCL4] a value the library wrote (from 3.30.0, opts.features.reach) is left as it is", async () => {
-    const apiOne = vi.fn(async (..._args: unknown[]) => ({}));
-    const wrapped = withReachOnAccept({ apiOne }, true);
-    const params = { type: "consent/accept-cmc", content: { features: { chat: true, reach: false } } };
-    await wrapped.apiOne("events.create", params, "event");
-    expect(apiOne).toHaveBeenLastCalledWith("events.create", params, "event");
-  });
-
-  it("[RCL5] reach off: the connection is handed over as it is (silence is false)", () => {
-    const conn = { apiOne: vi.fn() };
-    expect(withReachOnAccept(conn, false)).toBe(conn);
   });
 });
 

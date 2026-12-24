@@ -68,23 +68,15 @@ function offer(features: Record<string, unknown>, extra: Record<string, unknown>
 }
 
 /**
- * What the accept trigger carries once `@pryv/cmc` writes it through the
- * connection it was handed: the connection's `apiOne` is called the way the
- * library 3.27 calls it (features without reach), and what reaches the
- * session's connection is read back.
+ * The options `@pryv/cmc` `acceptInvite` was called with: the library writes
+ * `content.features.reach` on the accept trigger from `opts.features.reach`.
  */
-async function acceptTriggerFeatures(): Promise<Record<string, unknown>> {
+async function acceptOpts(): Promise<Record<string, unknown>> {
   await waitFor(() => expect(cmcMock.acceptInvite).toHaveBeenCalledTimes(1));
-  const [conn] = cmcMock.acceptInvite.mock.calls[0] as [{ apiOne: (m: string, p: unknown, k: string) => Promise<unknown> }];
-  let written: { content?: { features?: Record<string, unknown> } } | null = null;
-  const proto = Object.getPrototypeOf(conn) as { apiOne: (m: string, p: unknown) => Promise<unknown> };
-  const spy = vi.spyOn(proto, "apiOne").mockImplementation(async (_m: string, p: unknown) => {
-    written = p as typeof written;
-    return {};
-  });
-  await conn.apiOne("events.create", { type: "consent/accept-cmc", content: { features: { chat: true, systemMessaging: true } } }, "event");
-  spy.mockRestore();
-  return written!.content!.features!;
+  const [conn, , opts] = cmcMock.acceptInvite.mock.calls[0] as [{ apiEndpoint?: string }, string, Record<string, unknown>];
+  // The session's own connection, handed over as it is.
+  expect(conn.apiEndpoint).toBe("https://tok@alice.core.test/");
+  return opts;
 }
 
 describe("[RCHA] /cmc-accept: relationship reach", () => {
@@ -95,7 +87,7 @@ describe("[RCHA] /cmc-accept: relationship reach", () => {
     cmcMock.acceptInvite.mockReset();
   });
 
-  it("[RCA1] left ticked: the accept carries features.reach true (library option and trigger)", async () => {
+  it("[RCA1] left ticked: the accept asks the library for reach (opts.features.reach)", async () => {
     offer({ chat: true, reach: true });
     cmcMock.acceptInvite.mockResolvedValue({ acceptEventId: "acc-1" });
     renderPage();
@@ -104,10 +96,7 @@ describe("[RCHA] /cmc-accept: relationship reach", () => {
     })) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    const features = await acceptTriggerFeatures();
-    expect(features).toEqual({ chat: true, systemMessaging: true, reach: true });
-    const opts = cmcMock.acceptInvite.mock.calls[0][2] as Record<string, unknown>;
-    expect(opts).toMatchObject({ scopeStreamId: "s1", features: { reach: true } });
+    expect(await acceptOpts()).toMatchObject({ scopeStreamId: "s1", features: { reach: true } });
   });
 
   it("[RCA2] unticked: the accept says nothing of reach", async () => {
@@ -118,10 +107,7 @@ describe("[RCHA] /cmc-accept: relationship reach", () => {
     fireEvent.click(box);
     expect(box.checked).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    const features = await acceptTriggerFeatures();
-    expect(features).toEqual({ chat: true, systemMessaging: true });
-    const opts = cmcMock.acceptInvite.mock.calls[0][2] as Record<string, unknown>;
-    expect(opts.features).toBeUndefined();
+    expect((await acceptOpts()).features).toBeUndefined();
   });
 
   it("[RCA3] an offer that does not ask for reach: no line, nothing sent", async () => {
@@ -130,8 +116,7 @@ describe("[RCHA] /cmc-accept: relationship reach", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(screen.queryByTestId("cmc-reach")).toBeNull();
-    const features = await acceptTriggerFeatures();
-    expect(features).toEqual({ chat: true, systemMessaging: true });
+    expect((await acceptOpts()).features).toBeUndefined();
   });
 
   it("[RCA4] a membership never has reach, even when the offer says so", async () => {
@@ -140,7 +125,15 @@ describe("[RCHA] /cmc-accept: relationship reach", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(screen.queryByTestId("cmc-reach")).toBeNull();
-    const features = await acceptTriggerFeatures();
-    expect(features.reach).toBeUndefined();
+    expect((await acceptOpts()).features).toBeUndefined();
+  });
+
+  it("[RCA5] a non-delegable offer never has reach, even when the offer says so", async () => {
+    offer({ reach: true }, { accessType: "shared" });
+    cmcMock.acceptInvite.mockResolvedValue({ acceptEventId: "acc-1" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(screen.queryByTestId("cmc-reach")).toBeNull();
+    expect((await acceptOpts()).features).toBeUndefined();
   });
 });

@@ -928,20 +928,6 @@ describe("[ACI] /auth: consent invites in the access request", () => {
     expect(within(blocks[1]).queryByTestId("cmc-delegable-notice")).toBeNull();
   });
 
-  /**
-   * The accept trigger each accepted invite's connection writes, as `@pryv/cmc`
-   * 3.27 writes it (features without reach), keyed by capability URL.
-   */
-  async function writtenFeatures(): Promise<Record<string, Record<string, unknown>>> {
-    const out: Record<string, Record<string, unknown>> = {};
-    for (const [conn, url] of cmcMock.acceptInvite.mock.calls as Array<[{ apiOne: (m: string, p: unknown, k: string) => Promise<unknown> }, string]>) {
-      written.calls = [];
-      await conn.apiOne("events.create", { type: "consent/accept-cmc", content: { capabilityUrl: url, features: { chat: true } } }, "event");
-      out[url] = (written.calls[0].params as { content: { features: Record<string, unknown> } }).content.features;
-    }
-    return out;
-  }
-
   it("[RCI1] reach is asked: its own line per block, on by default; unticking one leaves it out of that accept only", async () => {
     cmcMock.readOffer.mockImplementation(async (url: string) => ({
       requester: { username: url === CAP_A ? "doctor" : "study", host: "requester.test" },
@@ -972,7 +958,6 @@ describe("[ACI] /auth: consent invites in the access request", () => {
     );
     expect(opts[CAP_A]).toMatchObject({ scopeStreamId: ":_cmc:apps:carer", features: { reach: true } });
     expect(opts[CAP_B].features).toBeUndefined();
-    expect(await writtenFeatures()).toEqual({ [CAP_A]: { chat: true, reach: true }, [CAP_B]: { chat: true } });
   });
 
   it("[RCI2] no line and nothing sent for an offer that does not ask for reach", async () => {
@@ -985,6 +970,5 @@ describe("[ACI] /auth: consent invites in the access request", () => {
     await waitFor(() => expect(flow.updateAccessState).toHaveBeenCalled());
     const [, , o] = cmcMock.acceptInvite.mock.calls[0] as [unknown, string, Record<string, unknown>];
     expect(o.features).toBeUndefined();
-    expect(await writtenFeatures()).toEqual({ [CAP_A]: { chat: true } });
   });
 });

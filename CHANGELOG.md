@@ -12,10 +12,9 @@ read-only access. Against a core or an offer without reach the pages are as befo
   consent invites of `/auth`, an offer carrying `request.features.reach: true` (never a membership) shows "Connected
   systems and apps of this practice may read the data you share", which the person may untick before approving. The
   accept then carries `content.features.reach: true` only when it stayed ticked; unticked, nothing is sent (silence is
-  off). `@pryv/cmc` before 3.30.0 cannot pass the option, so the page hands the library a connection that adds
-  `reach: true` to the accept trigger it writes, and passes `opts.features.reach` as well: from 3.30.0 the library
-  writes it itself and the adapter leaves its value alone (`withReachOnAccept`, `acceptOptsWithReach`,
-  `src/lib/relationshipReach.ts`).
+  off). The page passes the choice as `opts.features.reach` of `cmc.acceptInvite`, which writes it on the accept
+  trigger (`@pryv/cmc` 3.30.0). The line shows only on a delegable offer (`accessType: 'app'`), the only kind the
+  platform and the library accept with reach.
 - **The page of a consent grant lists who reads through it.** On the access details page of a grant this account gave
   (Connected apps, Details), a "Connected systems of this practice" card lists the live reach accesses of that
   relationship as "Read by {application} for {practice}" (e.g. "Read by Clinic dashboard for drclinic@example.test"), until when, each linking to its own page. In Connected apps,
@@ -25,6 +24,11 @@ read-only access. Against a core or an offer without reach the pages are as befo
   the outcome. Afterwards the card says reach is off and that only a new invitation from the practice turns it back
   on. When some reach accesses could not be deleted yet (`cmc-scope-update-reach-children-left`, retried by the
   platform), it reads "Being removed", not an error; the same shows when the page is opened while accesses are left.
+
+### Changed
+
+- **Dependencies:** `@pryv/cmc` ^3.30.0 (from ^3.27.0), which writes the reach choice on the accept trigger itself;
+  the page no longer wraps the connection it hands the library.
 
 ## 0.46.0 - 2026-12-23
 
