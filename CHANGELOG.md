@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.47.0 - 2026-12-27
 
-For relationship reach (open-pryv.io 2.0.0-rc.112, off by default on every core): applications of a requesting
-practice may read, through the consent grant, what the accepting account shares, each read through a short-lived,
-read-only access. Against a core or an offer without reach the pages are as before.
+Relationship reach on accept, through `@pryv/cmc` 3.30.0: applications of a requesting practice may read, through the
+consent grant, what the accepting account shares, each read through a short-lived, read-only access. It needs a core
+on open-pryv.io 2.0.0-rc.112 or later with `cmc.reach.enabled` set (off by default on every core); against a core or
+an offer without reach the pages are as before. Checked live with an API probe on sandbox.pryv.me (an invitation
+asking for reach, accept, roster, a reach access minted, reach turned off: 14/14 with `@pryv/cmc` 3.30.0).
 
 ### Added
 
@@ -13,8 +15,9 @@ read-only access. Against a core or an offer without reach the pages are as befo
   systems and apps of this practice may read the data you share", which the person may untick before approving. The
   accept then carries `content.features.reach: true` only when it stayed ticked; unticked, nothing is sent (silence is
   off). The page passes the choice as `opts.features.reach` of `cmc.acceptInvite`, which writes it on the accept
-  trigger (`@pryv/cmc` 3.30.0). The line shows only on a delegable offer (`accessType: 'app'`), the only kind the
-  platform and the library accept with reach.
+  trigger (`@pryv/cmc` 3.30.0). The line also needs a delegable offer (`accessType: 'app'`), the only kind the
+  platform and the library accept with reach: it is no longer shown on a non-delegable offer, where it never had an
+  effect.
 - **The page of a consent grant lists who reads through it.** On the access details page of a grant this account gave
   (Connected apps, Details), a "Connected systems of this practice" card lists the live reach accesses of that
   relationship as "Read by {application} for {practice}" (e.g. "Read by Clinic dashboard for drclinic@example.test"), until when, each linking to its own page. In Connected apps,
