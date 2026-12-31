@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Lockfile: `ws` 8.23.1 to 8.23.4 (a transitive dependency of `@pryv/socket.io` through `engine.io-client`), which
+  fixes four denial-of-service advisories in `ws`. No change to the application code.
+
 ## 0.47.0 - 2026-12-27
 
 Relationship reach on accept, through `@pryv/cmc` 3.30.0: applications of a requesting practice may read, through the
